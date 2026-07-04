@@ -39,8 +39,16 @@ func _process(_delta: float) -> bool:
 		3: _grab_color("02_youth_pressure_color", 8.0, "pressure")
 		4: _state_warm()
 		5: _grab_color("03_warm_voice_color", 0.0, "warm")
-		6: _state_ending_signal()
-		7: _grab_plain("04_life_signal_ending")
+		6: _state_adolescent_vision()
+		7: _grab_local_vision("04_adolescent_local_vision")
+		8: _state_adult_vision()
+		9: _grab_local_vision("05_adult_local_vision")
+		10: _state_old_vision()
+		11: _grab_local_vision("06_old_age_local_vision")
+		12: _state_game_over_boundary()
+		13: _grab_boundary("07_game_over_boundary")
+		14: _state_ending_signal()
+		15: _grab_plain("08_life_signal_ending_dense")
 		_:
 			_finish()
 			return true
@@ -75,6 +83,43 @@ func _state_warm() -> void:
 	_main.queue_redraw()
 
 
+func _state_adolescent_vision() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 70.0
+	m.set_stage_index(1)
+	m.spawn_attack(GameplayModel.DIR_LEFT, ATTACK_DIST)
+	_main.queue_redraw()
+
+
+func _state_adult_vision() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 132.0
+	m.set_stage_index(2)
+	m.spawn_attack(GameplayModel.DIR_DOWN, ATTACK_DIST)
+	_main.queue_redraw()
+
+
+func _state_old_vision() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 220.0
+	m.set_stage_index(3)
+	m.spawn_attack(GameplayModel.DIR_UP, ATTACK_DIST)
+	_main.queue_redraw()
+
+
+func _state_game_over_boundary() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 150.0
+	m.set_stage_index(2)
+	m.ring_drift_offset = Vector2.RIGHT * (GameplayModel.GAME_OVER_DRIFT - 8.0)
+	m.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.RING_RADIUS)
+	_main.queue_redraw()
+
+
 func _state_ending_signal() -> void:
 	var m = _main._model
 	m.reset()
@@ -82,12 +127,20 @@ func _state_ending_signal() -> void:
 	m.stage_index = 3
 	m.elapsed_time = GameplayModel.TOTAL_DURATION
 	m.event_timeline.clear()
-	m.event_timeline.append({"time": 18.0, "stage": 0, "kind": "hit", "direction": GameplayModel.DIR_UP, "signal": -0.85, "drift": Vector2.UP * 28.0})
-	m.event_timeline.append({"time": 44.0, "stage": 0, "kind": "perfect", "direction": GameplayModel.DIR_UP, "signal": 1.0, "drift": Vector2.UP * 10.0})
-	m.event_timeline.append({"time": 92.0, "stage": 1, "kind": "whiff", "direction": GameplayModel.DIR_LEFT, "signal": -0.35, "drift": Vector2.LEFT * 40.0})
-	m.event_timeline.append({"time": 126.0, "stage": 2, "kind": "parry", "direction": GameplayModel.DIR_RIGHT, "signal": 0.55, "drift": Vector2.RIGHT * 18.0})
-	m.event_timeline.append({"time": 168.0, "stage": 2, "kind": "warm", "direction": "", "signal": 0.65, "drift": Vector2.ZERO})
-	m.event_timeline.append({"time": 212.0, "stage": 3, "kind": "hit", "direction": GameplayModel.DIR_DOWN, "signal": -0.85, "drift": Vector2.DOWN * 60.0})
+	for index in range(48):
+		var direction: String = GameplayModel.DIRECTIONS[index % GameplayModel.DIRECTIONS.size()]
+		var kind := "hit" if index % 3 == 0 else ("warm" if index % 9 == 4 else "perfect")
+		var signal_value := -0.85 if kind == "hit" else (0.65 if kind == "warm" else 1.0)
+		m.event_timeline.append({
+			"time": float(index) * (GameplayModel.TOTAL_DURATION / 50.0),
+			"stage": index % 4,
+			"kind": kind,
+			"direction": "" if kind == "warm" else direction,
+			"signal": signal_value,
+			"drift": GameplayModel.DIRECTION_VECTORS[direction] * 30.0,
+		})
+		if kind == "hit":
+			m.stats["hits"][direction] += 1
 	_main.queue_redraw()
 
 
@@ -121,6 +174,18 @@ func _grab_color(name: String, offset: float, kind: String) -> void:
 		_failures += 1
 
 
+func _grab_local_vision(name: String) -> void:
+	var img := _capture(name)
+	var center := Vector2(img.get_width(), img.get_height()) * 0.5
+	var center_lum := _avg_region_luminance(img, center, 42)
+	var corner_lum := _avg_region_luminance(img, Vector2(24.0, 24.0), 24)
+	if center_lum > corner_lum + 0.012:
+		print("VISUAL_CHECK ", name, " center_lum=%.4f corner_lum=%.4f PASS(local vision)" % [center_lum, corner_lum])
+	else:
+		print("VISUAL_CHECK ", name, " center_lum=%.4f corner_lum=%.4f FAIL(global-looking vision)" % [center_lum, corner_lum])
+		_failures += 1
+
+
 func _grab_plain(name: String) -> void:
 	_capture(name)
 	var event_count: int = _main._model.event_timeline.size()
@@ -128,6 +193,17 @@ func _grab_plain(name: String) -> void:
 		print("VISUAL_CHECK ", name, " saved for human review events=", event_count)
 	else:
 		print("VISUAL_CHECK ", name, " FAIL(no signal events)")
+		_failures += 1
+
+
+func _grab_boundary(name: String) -> void:
+	_capture(name)
+	var drift: float = _main._model.ring_drift_offset.length()
+	var boundary: float = _main._model.get_game_over_boundary_radius()
+	if drift < boundary and drift > boundary * 0.90:
+		print("VISUAL_CHECK ", name, " drift=%.2f boundary=%.2f PASS(near boundary)" % [drift, boundary])
+	else:
+		print("VISUAL_CHECK ", name, " drift=%.2f boundary=%.2f FAIL(not near boundary)" % [drift, boundary])
 		_failures += 1
 
 
@@ -146,6 +222,17 @@ func _avg_luminance(img: Image) -> float:
 	var n := 0
 	for yi in range(0, h, step_y):
 		for xi in range(0, w, step_x):
+			var c := img.get_pixel(xi, yi)
+			total += c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+			n += 1
+	return total / maxi(1, n)
+
+
+func _avg_region_luminance(img: Image, center: Vector2, radius: int) -> float:
+	var total := 0.0
+	var n := 0
+	for yi in range(maxi(0, int(center.y) - radius), mini(img.get_height(), int(center.y) + radius + 1), 6):
+		for xi in range(maxi(0, int(center.x) - radius), mini(img.get_width(), int(center.x) + radius + 1), 6):
 			var c := img.get_pixel(xi, yi)
 			total += c.r * 0.299 + c.g * 0.587 + c.b * 0.114
 			n += 1

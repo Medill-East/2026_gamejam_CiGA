@@ -25,9 +25,10 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
 ## Where we are now (living handoff state)
 
 - **Concept: LOCKED** — a radial parry game about the anchoring effect. See the frozen spec.
-- **Tree state (2026-07-05):** **GREEN — Claude-verified** (ran all four gates: `run_checks.sh`,
-  `capture_visuals.gd` incl. red/pink pixel asserts + darkness, `run_export_check.sh`,
-  `git diff --check`). The old `signal` keyword parse error in `main.gd` is fixed. Uncommitted.
+- **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
+  (`tests/run_checks.sh`, `tests/capture_visuals.gd`, `tests/run_export_check.sh`, and
+  `git diff --check` pass for this batch). Current work is committed on
+  `codex/biased-godot-mvp`.
 - **Collaboration model:** the git repo is the API between Codex and Claude. **Codex** owns
   `scripts/`+`scenes/`. **Claude** owns `tests/` + review + the quality gate. **无涘** = director.
   Rule: **never hand off a red tree**; Claude is the verify-gate before "done" is trusted.
@@ -39,19 +40,19 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
 
 ## Open threads (awaiting build / feel-check)
 
-- **Gradual continuous perception:** implemented as continuous clarity/darkness/vision-radius curves:
-  childhood is near-black, youth opens up, old age darkens again. Direction unlocks remain discrete.
+- **Gradual continuous perception:** implemented as continuous clarity/darkness/vision-radius/audio
+  curves: childhood is near-black, youth opens up locally, old age darkens again. Direction unlocks
+  remain discrete.
 - **Age-varying baselines:** implemented as subtle continuous multipliers for stun, centering,
   parry width, and perceived speed. Player hits still drive the four damaged parameters.
 - **"Down hit → two-press parry":** kept, but only when responsibility damage reaches level 2+.
   It returns a `burden` event first, then the second response clears the attack. Needs director
   playtest: meaningful "责任变沉", or confusing "I pressed but nothing happened"?
-- **Ending life-signal refinements:** current chart is readable and Claude-verified as a major
-  improvement, but direction attribution is weaker than the old per-direction stats. Candidate fixes:
-  align point colors with a direction legend, or add one sentence like "你最常被 X 带偏." Also check
-  readability under a real high-density run with dozens of events.
+- **Ending life-signal refinements:** direction attribution is now explicit: the page shows the
+  dominant shaping sentence plus four concrete direction pairs. High-density ending is binned and
+  covered by `08_life_signal_ending_dense.png`; still needs human readability review.
 - **Feel, not yet human-verified:** does drift feel "先烦", centering "后爽", 快慢刀 read right, and do
-  the murmur / heartbeat sounds land. Needs 无涘's playtest on the current GREEN build.
+  the medical/heartbeat sounds land. Needs 无涘's playtest on the current GREEN build.
 
 ---
 
@@ -138,6 +139,19 @@ red/pink distinction, label placement, and life-signal ending are accepted for t
 Remaining concerns are design/feel: ending direction attribution is weaker than the old stats,
 high-density signal readability is unproven, Down two-press may feel like a bug, and only 无涘 can
 judge drift/centering/tempo/audio feel.
+
+### 13. Codex repair batch — 2026-07-05
+Driven by 无涘's playtest critique: input mashing still felt possible, sounds were not in one
+medical frame, visibility and audio still jumped between life stages, Game Over felt sudden, and the
+ending text was too abstract. Changes: UI now ignores parry input during stun/whiff/centering,
+whiff punish is longer, all generated SFX moved toward heart monitor / alarm / ventilator motifs,
+vision and audio clarity use continuous age curves, a visible life boundary appears before Game
+Over, and the ending now says `心跳还在` / `心跳停止` with concrete direction summaries
+(`反抗规则 / 被规训压低`, etc.). Evidence screenshots now include four age/local-vision states,
+near-boundary Game Over, and dense life-signal ending:
+`builds/visual_evidence/04_adolescent_local_vision.png`,
+`builds/visual_evidence/07_game_over_boundary.png`,
+`builds/visual_evidence/08_life_signal_ending_dense.png`.
 
 ---
 

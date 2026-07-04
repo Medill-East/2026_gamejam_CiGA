@@ -14,6 +14,8 @@ func _initialize() -> void:
 func _run_tests() -> void:
 	_test_childhood_hit_has_anchoring_weight_and_drifts_ring()
 	_test_whiff_locks_input_and_applies_stun()
+	_test_input_lock_state_and_durations()
+	_test_locked_parry_attempt_does_not_record_signal_or_whiff()
 	_test_hit_grants_invulnerability()
 	_test_centering_moves_ring_toward_true_center()
 	_test_centering_blocks_parry_input()
@@ -30,9 +32,11 @@ func _run_tests() -> void:
 	_test_old_age_attacks_feel_slower_than_youth()
 	_test_age_clarity_rises_then_falls()
 	_test_age_baselines_do_not_jump_at_stage_boundary()
+	_test_age_audio_clarity_blends_across_stage_boundary()
 	_test_spawn_intervals_are_not_constant()
 	_test_attack_motion_has_fast_slow_tempo()
 	_test_down_pressure_gets_heavier_when_responsibility_is_damaged()
+	_test_game_over_boundary_exposes_warning_and_failure_radius()
 	_test_drift_warning_reports_dominant_direction()
 	_test_childhood_hits_warn_before_game_over()
 	_test_childhood_allows_longer_low_information_onboarding()
@@ -41,6 +45,8 @@ func _run_tests() -> void:
 	_test_shifted_core_receives_hits_at_shifted_position()
 	_test_shifted_track_moves_with_whole_self()
 	_test_event_timeline_records_life_signal_events()
+	_test_life_signal_bins_dense_events()
+	_test_direction_summary_language_is_concrete()
 	_test_game_over_during_attack_update_does_not_double_remove()
 
 
@@ -63,6 +69,40 @@ func _test_whiff_locks_input_and_applies_stun() -> void:
 	_expect_equal(result.kind, "whiff", "wrong or early input without active target should whiff")
 	_expect_approx(model.whiff_lock_timer, GameplayModel.WHIFF_LOCK_DURATION, 0.001, "whiff should lock input")
 	_expect_approx(model.hit_stun_timer, GameplayModel.WHIFF_STUN_DURATION, 0.001, "whiff should create a readable hard punish")
+
+
+func _test_input_lock_state_and_durations() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("is_parry_input_locked"), "model should expose a single input-lock gate for UI")
+	if not model.has_method("is_parry_input_locked"):
+		return
+
+	_expect_approx(GameplayModel.WHIFF_LOCK_DURATION, 0.28, 0.001, "whiff lock should be long enough to feel like a punishment")
+	_expect_approx(GameplayModel.WHIFF_STUN_DURATION, 0.34, 0.001, "whiff stun should be long enough to forbid mash recovery")
+
+	_expect_true(not model.call("is_parry_input_locked"), "fresh model should accept parry input")
+	model.attempt_parry(GameplayModel.DIR_LEFT)
+	_expect_true(model.call("is_parry_input_locked"), "whiff should lock parry input")
+
+	model.reset()
+	model.apply_hit(GameplayModel.DIR_RIGHT)
+	_expect_true(model.call("is_parry_input_locked"), "hit stun should lock parry input")
+
+	model.reset()
+	model.completed = true
+	_expect_true(model.call("is_parry_input_locked"), "completed run should lock parry input")
+
+
+func _test_locked_parry_attempt_does_not_record_signal_or_whiff() -> void:
+	var model = GameplayModel.new()
+	model.attempt_parry(GameplayModel.DIR_LEFT)
+	var whiffs_before: int = model.stats["whiffs"]
+	var timeline_before: int = model.event_timeline.size()
+
+	model.attempt_parry(GameplayModel.DIR_RIGHT)
+
+	_expect_equal(model.stats["whiffs"], whiffs_before, "locked input should not count as another whiff")
+	_expect_equal(model.event_timeline.size(), timeline_before, "locked input should not add another life-signal event")
 
 
 func _test_hit_grants_invulnerability() -> void:
@@ -261,6 +301,20 @@ func _test_age_baselines_do_not_jump_at_stage_boundary() -> void:
 	_expect_true(absf(before_boundary - after_boundary) < 0.08, "age baseline should blend smoothly across life-stage boundaries")
 
 
+func _test_age_audio_clarity_blends_across_stage_boundary() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_age_audio_clarity"), "model should expose continuous audio clarity")
+	if not model.has_method("get_age_audio_clarity"):
+		return
+
+	model.elapsed_time = GameplayModel.STAGE_DURATION - 0.1
+	var before_boundary: float = model.call("get_age_audio_clarity")
+	model.elapsed_time = GameplayModel.STAGE_DURATION + 0.1
+	var after_boundary: float = model.call("get_age_audio_clarity")
+
+	_expect_true(absf(before_boundary - after_boundary) < 0.08, "audio clarity should not jump when stage label changes")
+
+
 func _test_spawn_intervals_are_not_constant() -> void:
 	var model = GameplayModel.new()
 	model.set_stage_index(2)
@@ -305,6 +359,22 @@ func _test_down_pressure_gets_heavier_when_responsibility_is_damaged() -> void:
 	var second_result = model.attempt_parry(GameplayModel.DIR_DOWN)
 	_expect_true(second_result.kind == "parry" or second_result.kind == "perfect", "second response should finally block the heavy responsibility attack")
 	_expect_equal(model.attacks.size(), 0, "second response should remove the heavy responsibility attack")
+
+
+func _test_game_over_boundary_exposes_warning_and_failure_radius() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_game_over_boundary_radius"), "model should expose visible failure boundary radius")
+	if not model.has_method("get_game_over_boundary_radius"):
+		return
+
+	model.set_stage_index(2)
+	var boundary: float = model.call("get_game_over_boundary_radius")
+	_expect_approx(boundary, GameplayModel.GAME_OVER_DRIFT, 0.001, "adult visible boundary should match game-over drift threshold")
+
+	model.ring_drift_offset = Vector2.UP * (boundary - 1.0)
+	_expect_equal(model.game_over, false, "being just inside the visible boundary should still be playable")
+	model.apply_hit(GameplayModel.DIR_UP)
+	_expect_equal(model.game_over, true, "crossing the visible boundary should trigger game over")
 
 
 func _test_drift_warning_reports_dominant_direction() -> void:
@@ -420,6 +490,44 @@ func _test_event_timeline_records_life_signal_events() -> void:
 	timeline = model.get("event_timeline")
 	_expect_equal(timeline[-1].kind, "hit", "hit should record a negative signal event")
 	_expect_true(float(timeline[-1].signal) < 0.0, "hit signal should fall below the baseline")
+
+
+func _test_life_signal_bins_dense_events() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_life_signal_events"), "model should expose display-ready life-signal events")
+	if not model.has_method("get_life_signal_events"):
+		return
+
+	for index in range(48):
+		model.event_timeline.append({
+			"time": float(index) * 4.0,
+			"stage": index % 4,
+			"kind": "hit" if index % 2 == 0 else "perfect",
+			"direction": GameplayModel.DIRECTIONS[index % GameplayModel.DIRECTIONS.size()],
+			"signal": -0.85 if index % 2 == 0 else 1.0,
+			"drift": Vector2.ZERO,
+		})
+
+	var display_events: Array = model.call("get_life_signal_events", 24)
+	_expect_true(display_events.size() <= 24, "dense ending chart should be binned to a readable number of events")
+	_expect_true(display_events.size() >= 12, "binned ending chart should keep enough shape to read the life signal")
+
+
+func _test_direction_summary_language_is_concrete() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_direction_summary"), "model should expose concrete ending language per direction")
+	_expect_true(model.has_method("get_dominant_bias_sentence"), "model should expose a concrete dominant-bias sentence")
+	if not model.has_method("get_direction_summary") or not model.has_method("get_dominant_bias_sentence"):
+		return
+
+	var up_summary: Dictionary = model.call("get_direction_summary", GameplayModel.DIR_UP)
+	_expect_equal(up_summary.positive, "反抗规则", "Up positive ending language should be concrete")
+	_expect_equal(up_summary.negative, "被规训压低", "Up negative ending language should be concrete")
+
+	model.apply_hit(GameplayModel.DIR_DOWN)
+	model.apply_hit(GameplayModel.DIR_DOWN)
+	var sentence: String = model.call("get_dominant_bias_sentence")
+	_expect_true(sentence.contains("责任") and sentence.contains("压"), "dominant bias sentence should name the concrete force that shaped the player")
 
 
 func _test_game_over_during_attack_update_does_not_double_remove() -> void:

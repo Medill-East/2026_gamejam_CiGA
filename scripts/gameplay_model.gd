@@ -36,8 +36,8 @@ const BASE_RING_WIDTH := 48.0
 const PERFECT_BAND := 14.0
 const SPAWN_DISTANCE := 520.0
 const BASE_ATTACK_SPEED := 185.0
-const WHIFF_LOCK_DURATION := 0.18
-const WHIFF_STUN_DURATION := 0.24
+const WHIFF_LOCK_DURATION := 0.28
+const WHIFF_STUN_DURATION := 0.34
 const HIT_INVULNERABILITY := 0.65
 const DRIFT_PER_HIT := 28.0
 const DRIFT_REPAIR_ON_PERFECT := 18.0
@@ -62,6 +62,12 @@ const TEMPO_SLOW_FAST := "slow_fast"
 const TEMPO_FAST_SLOW := "fast_slow"
 const TEMPO_PROFILES := [TEMPO_STEADY, TEMPO_SLOW_FAST, TEMPO_FAST_SLOW, TEMPO_STEADY, TEMPO_FAST_SLOW, TEMPO_SLOW_FAST]
 const SPAWN_INTERVAL_OFFSETS := [0.0, 0.18, -0.10, 0.08, -0.16, 0.12]
+const DIRECTION_SUMMARIES := {
+	DIR_UP: {"positive": "反抗规则", "negative": "被规训压低"},
+	DIR_DOWN: {"positive": "承担责任", "negative": "被责任压垮"},
+	DIR_LEFT: {"positive": "未雨绸缪", "negative": "思虑过重"},
+	DIR_RIGHT: {"positive": "勇气可嘉", "negative": "有勇无谋"},
+}
 
 const MUFFLED_VOICES := ["░░░", "▒▒▒", "≋≋≋", "⌁⌁⌁"]
 const VOICES_BY_STAGE := [
@@ -264,6 +270,10 @@ func attempt_parry(direction: String) -> Dictionary:
 	return _set_event({"kind": "parry", "direction": direction, "accuracy": accuracy})
 
 
+func is_parry_input_locked() -> bool:
+	return completed or whiff_lock_timer > 0.0 or hit_stun_timer > 0.0 or centering_active
+
+
 func apply_hit(direction: String) -> Dictionary:
 	var weight := 2 if stage_index <= 1 else 1
 	parameter_levels[direction] = mini(3, parameter_levels[direction] + weight)
@@ -331,6 +341,10 @@ func get_age_clarity() -> float:
 	return 1.0 - 0.68 * smoothstep(0.56, 1.0, progress)
 
 
+func get_age_audio_clarity() -> float:
+	return get_age_clarity()
+
+
 func get_age_darkness_alpha() -> float:
 	var clarity := get_age_clarity()
 	return lerpf(0.78, 0.08, clarity)
@@ -338,7 +352,7 @@ func get_age_darkness_alpha() -> float:
 
 func get_age_vision_radius() -> float:
 	var clarity := get_age_clarity()
-	return lerpf(170.0, 760.0, clarity)
+	return lerpf(128.0, 540.0, clarity)
 
 
 func get_age_stun_multiplier() -> float:
@@ -426,6 +440,56 @@ func get_drift_warning() -> Dictionary:
 		"direction": _dominant_drift_direction(),
 		"intensity": clampf((drift - warning_drift) / (game_over_drift - warning_drift), 0.0, 1.0),
 	}
+
+
+func get_game_over_boundary_radius() -> float:
+	return _current_game_over_drift()
+
+
+func get_life_signal_events(max_events: int = 32) -> Array:
+	if max_events <= 0 or event_timeline.size() <= max_events:
+		return event_timeline.duplicate()
+
+	var result: Array = []
+	var bucket_count: int = max_events
+	var bucket_width := TOTAL_DURATION / float(bucket_count)
+	for bucket in range(bucket_count):
+		var start_time := float(bucket) * bucket_width
+		var end_time := start_time + bucket_width
+		var strongest := {}
+		var strongest_abs := -1.0
+		for entry in event_timeline:
+			var time := float(entry["time"])
+			if time < start_time or time >= end_time:
+				continue
+			var signal_value := float(entry["signal"])
+			if absf(signal_value) > strongest_abs:
+				strongest = entry
+				strongest_abs = absf(signal_value)
+		if not strongest.is_empty():
+			result.append(strongest)
+	return result
+
+
+func get_direction_summary(direction: String) -> Dictionary:
+	return DIRECTION_SUMMARIES[direction]
+
+
+func get_dominant_bias_direction() -> String:
+	var strongest_direction := DIR_UP
+	var strongest_hits := -1
+	for direction in DIRECTIONS:
+		var hits: int = stats["hits"][direction]
+		if hits > strongest_hits:
+			strongest_hits = hits
+			strongest_direction = direction
+	return strongest_direction
+
+
+func get_dominant_bias_sentence() -> String:
+	var direction := get_dominant_bias_direction()
+	var summary: Dictionary = get_direction_summary(direction)
+	return "这一生，你最常%s。" % String(summary["negative"])
 
 
 func _update_timers(delta: float) -> void:

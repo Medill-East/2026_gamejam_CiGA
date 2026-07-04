@@ -30,22 +30,22 @@ const ENDING_DIRECTION_LABELS := {
 	GameplayModel.DIR_RIGHT: "冲动 / 机会",
 }
 const EVENT_TEXT := {
-	"parry": "回应",
-	"perfect": "校准",
-	"hit": "偏移",
-	"whiff": "乱挥",
+	"parry": "挡住",
+	"perfect": "心跳",
+	"hit": "受击",
+	"whiff": "失手",
 	"locked": "失手",
 	"stunned": "硬直",
 	"centering": "归中",
 	"warm": "接住",
-	"rejected": "错拒",
-	"game_over": "失守",
+	"rejected": "错过",
+	"game_over": "心跳停止",
 }
 const DRIFT_WARNING_TEXT := {
-	GameplayModel.DIR_UP: "规训快把你带离中心",
-	GameplayModel.DIR_DOWN: "责任快把你压住",
-	GameplayModel.DIR_LEFT: "审慎快把你拖退",
-	GameplayModel.DIR_RIGHT: "冲动快把你带走",
+	GameplayModel.DIR_UP: "你快被规训压低",
+	GameplayModel.DIR_DOWN: "你快被责任压垮",
+	GameplayModel.DIR_LEFT: "你快被思虑拖住",
+	GameplayModel.DIR_RIGHT: "你快被冲动带走",
 }
 const DIRECTION_TONES := {
 	GameplayModel.DIR_UP: 185.0,
@@ -117,6 +117,7 @@ func _draw() -> void:
 	var self_center: Vector2 = true_center + _model.ring_drift_offset
 	_draw_lanes(self_center, viewport_size)
 	_draw_attacks(self_center)
+	_draw_life_boundary(true_center)
 	_draw_ring(true_center)
 	_draw_core(self_center)
 	_draw_hud(viewport_size, true_center)
@@ -125,6 +126,9 @@ func _draw() -> void:
 
 
 func _attempt_parry(direction: String) -> void:
+	if _model.is_parry_input_locked():
+		return
+
 	var result: Dictionary = _model.attempt_parry(direction)
 	_last_event_serial = _model.event_serial
 	_show_event(result)
@@ -160,44 +164,40 @@ func _show_event(event: Dictionary) -> void:
 
 
 func _draw_background(size: Vector2, center: Vector2) -> void:
-	var stage_colors := [
-		Color(0.004, 0.005, 0.006),
-		Color(0.035, 0.042, 0.047),
-		Color(0.055, 0.052, 0.046),
-		Color(0.025, 0.026, 0.029),
-	]
-	draw_rect(Rect2(Vector2.ZERO, size), stage_colors[_model.stage_index], true)
-
 	var progress := _model.get_run_progress()
-	draw_circle(center, 620.0 + 80.0 * sin(progress * TAU), Color(0.08, 0.07, 0.06, 0.22))
-	if _model.stage_index == 0:
-		var pulse := sin(Time.get_ticks_msec() / 420.0)
-		draw_circle(center + Vector2(0.0, -80.0), 360.0 + pulse * 18.0, Color(0.18, 0.20, 0.24, 0.10))
-		draw_circle(center, maxf(size.x, size.y) * 0.82, Color(0.0, 0.0, 0.0, 0.45))
-	elif _model.stage_index == 3:
-		draw_circle(center, maxf(size.x, size.y) * 0.72, Color(0.0, 0.0, 0.0, 0.30))
+	var clarity := _model.get_age_clarity()
+	var old_shadow := smoothstep(0.62, 1.0, progress)
+	var bg := Color(
+		lerpf(0.004, 0.055, clarity) * lerpf(1.0, 0.45, old_shadow),
+		lerpf(0.005, 0.052, clarity) * lerpf(1.0, 0.48, old_shadow),
+		lerpf(0.006, 0.046, clarity) * lerpf(1.0, 0.55, old_shadow)
+	)
+	draw_rect(Rect2(Vector2.ZERO, size), bg, true)
+
+	var memory_alpha := 0.07 + clarity * 0.12
+	draw_circle(center, 520.0 + 70.0 * sin(progress * TAU), Color(0.09, 0.075, 0.06, memory_alpha))
 
 
 func _draw_lanes(center: Vector2, size: Vector2) -> void:
 	var lane_length := maxf(size.x, size.y)
 	var allowed := _model.get_allowed_directions()
+	var clarity := _model.get_age_clarity()
+	var visible_length := minf(lane_length, _model.get_age_vision_radius() + 90.0)
 	for direction in GameplayModel.DIRECTIONS:
 		var vector: Vector2 = _model.direction_vector(direction)
 		var color: Color = DIRECTION_COLORS[direction]
 		var is_active: bool = allowed.has(direction)
-		var lane_alpha := 0.22 if _model.stage_index == 0 else 0.62
-		if _model.stage_index == 0 and not is_active:
-			lane_alpha = 0.055
-		draw_line(center + vector * 38.0, center + vector * lane_length, Color(LANE_COLOR.r, LANE_COLOR.g, LANE_COLOR.b, lane_alpha), 2.0)
+		var lane_alpha := lerpf(0.08, 0.62, clarity)
+		if not is_active:
+			lane_alpha *= 0.25
+		draw_line(center + vector * 38.0, center + vector * visible_length, Color(LANE_COLOR.r, LANE_COLOR.g, LANE_COLOR.b, lane_alpha), 2.0)
 		var side_anchor := _voice_anchor(center, direction)
-		if _model.stage_index == 0:
-			if is_active:
-				draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, Color(color.r, color.g, color.b, 0.42))
-		else:
-			draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, color.darkened(0.2))
-		if _model.stage_index > 0:
-			_draw_centered_text(_stage_direction_label(direction), side_anchor - vector * 34.0, 18, Color(color.r, color.g, color.b, 0.72))
-			_draw_centered_text(CONTROL_LABELS[direction], side_anchor - vector * 12.0, 12, Color(color.r, color.g, color.b, 0.36))
+		var marker_alpha := (0.38 + clarity * 0.48) if is_active else 0.10
+		draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, Color(color.r, color.g, color.b, marker_alpha))
+		if clarity > 0.32 and is_active:
+			var label_visibility := _visibility_at(side_anchor, center)
+			_draw_centered_text(_stage_direction_label(direction), side_anchor - vector * 34.0, 18, Color(color.r, color.g, color.b, 0.72 * label_visibility))
+			_draw_centered_text(CONTROL_LABELS[direction], side_anchor - vector * 12.0, 12, Color(color.r, color.g, color.b, 0.36 * label_visibility))
 
 
 func _draw_attacks(center: Vector2) -> void:
@@ -208,22 +208,24 @@ func _draw_attacks(center: Vector2) -> void:
 		var is_warm := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)) == GameplayModel.ATTACK_WARM
 		var color: Color = WARM_COLOR if is_warm else PRESSURE_COLOR
 		var radius := _attack_radius()
-		var blur_scale := 5.4 if _model.stage_index == 0 else 1.55
-		if _model.stage_index == 3:
-			blur_scale = 1.9
+		var clarity := _model.get_age_clarity()
+		var local_visibility := maxf(_visibility_at(position, center), 0.12 + _model.get_approach_intensity(float(attack["distance"])) * 0.20)
+		var blur_scale := lerpf(5.4, 1.45, clarity)
+		if _model.get_run_progress() > 0.62:
+			blur_scale += smoothstep(0.62, 1.0, _model.get_run_progress()) * 0.55
 
-		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10 if not is_warm else 0.18))
+		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, (0.10 if not is_warm else 0.18) * local_visibility))
 		if is_warm:
-			draw_arc(position, radius * 1.75, 0.0, TAU, 56, Color(color.r, color.g, color.b, 0.72), 4.0)
-			draw_arc(position, radius * 0.92, 0.0, TAU, 40, Color(WARM_INNER_COLOR.r, WARM_INNER_COLOR.g, WARM_INNER_COLOR.b, 0.75), 2.0)
-			draw_circle(position, radius * 0.42, Color(color.r, color.g, color.b, 0.82))
-		elif _model.stage_index == 0:
-			draw_circle(position, radius * 2.8, Color(color.r, color.g, color.b, 0.18))
-			draw_circle(position, radius * 1.2, Color(color.r, color.g, color.b, 0.26))
+			draw_arc(position, radius * 1.75, 0.0, TAU, 56, Color(color.r, color.g, color.b, 0.72 * local_visibility), 4.0)
+			draw_arc(position, radius * 0.92, 0.0, TAU, 40, Color(WARM_INNER_COLOR.r, WARM_INNER_COLOR.g, WARM_INNER_COLOR.b, 0.75 * local_visibility), 2.0)
+			draw_circle(position, radius * 0.42, Color(color.r, color.g, color.b, 0.82 * local_visibility))
+		elif clarity < 0.38:
+			draw_circle(position, radius * 2.8, Color(color.r, color.g, color.b, 0.18 * local_visibility))
+			draw_circle(position, radius * 1.2, Color(color.r, color.g, color.b, 0.26 * local_visibility))
 		else:
-			draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25))
-			draw_circle(position, radius, color)
-			draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28))
+			draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25 * local_visibility))
+			draw_circle(position, radius, Color(color.r, color.g, color.b, color.a * local_visibility))
+			draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28 * local_visibility))
 		_draw_attack_voice(attack, center, color, is_warm)
 
 
@@ -245,7 +247,7 @@ func _draw_ring(center: Vector2) -> void:
 
 func _draw_core(center: Vector2) -> void:
 	var core_color := CORE_COLOR
-	if _model.hit_stun_timer > 0.0:
+	if _model.hit_stun_timer > 0.0 or _model.whiff_lock_timer > 0.0:
 		core_color = Color(1.0, 0.43, 0.38)
 	elif _model.invulnerable_timer > 0.0:
 		core_color = Color(0.96, 0.95, 0.72)
@@ -257,6 +259,8 @@ func _draw_core(center: Vector2) -> void:
 	if _feedback_timer > 0.0:
 		var alpha := clampf(_feedback_timer / 0.65, 0.0, 1.0)
 		_draw_centered_text(_feedback_text, center + Vector2(0.0, -58.0), 28, Color(_feedback_color.r, _feedback_color.g, _feedback_color.b, alpha))
+	elif _model.hit_stun_timer > 0.0 or _model.whiff_lock_timer > 0.0:
+		_draw_centered_text("无法操作", center + Vector2(0.0, -58.0), 18, Color(1.0, 0.48, 0.42, 0.72))
 
 
 func _draw_hud(size: Vector2, center: Vector2) -> void:
@@ -298,15 +302,16 @@ func _draw_parameter_panel(origin: Vector2) -> void:
 
 func _draw_ending(size: Vector2, center: Vector2) -> void:
 	if _model.game_over:
-		var direction_label: String = ENDING_DIRECTION_LABELS.get(_model.failure_direction, "某个方向")
-		_draw_centered_text("信号中断", center + Vector2(0.0, -260.0), 32, Color(1.0, 0.60, 0.48))
-		_draw_centered_text("%s 把中心带离了基线" % direction_label, center + Vector2(0.0, -218.0), 23, Color(0.90, 0.82, 0.58))
+		var summary: Dictionary = _model.get_direction_summary(_model.failure_direction)
+		_draw_centered_text("心跳停止", center + Vector2(0.0, -266.0), 34, Color(1.0, 0.60, 0.48))
+		_draw_centered_text("这是你回想起的一生。%s。" % String(summary["negative"]), center + Vector2(0.0, -224.0), 22, Color(0.90, 0.82, 0.58))
 	else:
-		_draw_centered_text("信号走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
-		_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
+		_draw_centered_text("心跳还在", center + Vector2(0.0, -266.0), 34, TEXT_COLOR)
+		_draw_centered_text("这是你回想起的一生。", center + Vector2(0.0, -224.0), 22, Color(0.90, 0.82, 0.58))
 
-	_draw_life_signal(Rect2(center + Vector2(-420.0, -150.0), Vector2(840.0, 250.0)))
-	_draw_centered_text("波峰是校准，波谷是偏移。", center + Vector2(0.0, 146.0), 18, MUTED_TEXT)
+	_draw_life_signal(Rect2(center + Vector2(-430.0, -160.0), Vector2(860.0, 214.0)))
+	_draw_centered_text(_model.get_dominant_bias_sentence(), center + Vector2(0.0, 92.0), 20, Color(0.90, 0.82, 0.58))
+	_draw_direction_summaries(center + Vector2(-410.0, 136.0))
 	_draw_centered_text("按 R 再回想一次", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
 
 
@@ -321,10 +326,11 @@ func _draw_life_signal(rect: Rect2) -> void:
 		var x := track_start + track_width * (float(stage) / float(GameplayModel.STAGE_NAMES.size()))
 		draw_line(Vector2(x, rect.position.y + 18.0), Vector2(x, rect.position.y + rect.size.y - 18.0), Color(0.38, 0.38, 0.34, 0.22), 1.0)
 	draw_line(Vector2(track_start, mid_y), Vector2(track_start + track_width, mid_y), Color(0.72, 0.70, 0.62, 0.28), 2.0)
-	_draw_text("生命信号", rect.position + Vector2(18.0, 30.0), 16, MUTED_TEXT)
+	_draw_text("心跳", rect.position + Vector2(18.0, 30.0), 16, MUTED_TEXT)
 
 	var points: Array[Vector2] = [Vector2(track_start, mid_y)]
-	for entry in _model.event_timeline:
+	var signal_events: Array = _model.get_life_signal_events(40)
+	for entry in signal_events:
 		var time := float(entry["time"])
 		var signal_value := float(entry["signal"])
 		var x := track_start + track_width * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
@@ -336,7 +342,7 @@ func _draw_life_signal(rect: Rect2) -> void:
 	for index in range(points.size() - 1):
 		draw_line(points[index], points[index + 1], Color(0.92, 0.88, 0.72, 0.82), 3.0)
 
-	for entry in _model.event_timeline:
+	for entry in signal_events:
 		var time := float(entry["time"])
 		var signal_value := float(entry["signal"])
 		var direction := String(entry.get("direction", ""))
@@ -346,25 +352,22 @@ func _draw_life_signal(rect: Rect2) -> void:
 		var color := _signal_color(kind, direction)
 		draw_circle(Vector2(x, y), 4.5, Color(color.r, color.g, color.b, 0.92))
 
-	_draw_signal_legend(rect)
-
 
 func _signal_color(kind: String, direction: String) -> Color:
 	if kind == "warm":
 		return WARM_COLOR
-	if kind == "rejected" or kind == "whiff" or kind == "hit" or kind == "game_over":
-		return PRESSURE_COLOR
 	return DIRECTION_COLORS.get(direction, Color(0.92, 0.88, 0.72))
 
 
-func _draw_signal_legend(rect: Rect2) -> void:
-	var origin := rect.position + Vector2(rect.size.x - 210.0, rect.size.y - 64.0)
-	draw_circle(origin + Vector2(0.0, -2.0), 4.0, Color(0.92, 0.88, 0.72))
-	_draw_text("校准 / 回应", origin + Vector2(12.0, 4.0), 14, MUTED_TEXT)
-	draw_circle(origin + Vector2(0.0, 22.0), 4.0, PRESSURE_COLOR)
-	_draw_text("命中 / 乱挥", origin + Vector2(12.0, 28.0), 14, MUTED_TEXT)
-	draw_circle(origin + Vector2(0.0, 46.0), 4.0, WARM_COLOR)
-	_draw_text("接住暖声", origin + Vector2(12.0, 52.0), 14, MUTED_TEXT)
+func _draw_direction_summaries(origin: Vector2) -> void:
+	var column_width := 210.0
+	for index in range(GameplayModel.DIRECTIONS.size()):
+		var direction: String = GameplayModel.DIRECTIONS[index]
+		var summary: Dictionary = _model.get_direction_summary(direction)
+		var color: Color = DIRECTION_COLORS[direction]
+		var pos := origin + Vector2(float(index % 2) * column_width, float(index / 2) * 48.0)
+		_draw_text(ENDING_DIRECTION_LABELS[direction], pos, 15, Color(color.r, color.g, color.b, 0.82))
+		_draw_text("%s / %s" % [String(summary["positive"]), String(summary["negative"])], pos + Vector2(0.0, 22.0), 14, MUTED_TEXT)
 
 
 func _draw_objective_attack_timeline(rect: Rect2) -> void:
@@ -413,18 +416,17 @@ func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_wa
 	var vector: Vector2 = _model.direction_vector(direction)
 	var anchor := _voice_anchor(center, direction)
 	var approach := _model.get_approach_intensity(float(attack["distance"]))
-	var alpha := 0.62 if _model.stage_index == 0 else 0.82
-	if _model.stage_index == 3:
-		alpha = 0.52
+	var clarity := _model.get_age_clarity()
+	var alpha := lerpf(0.38, 0.86, clarity) * _visibility_at(anchor, center)
 	if is_warm:
-		alpha = 0.92
+		alpha = maxf(alpha, 0.60)
 	if _model.centering_active:
 		alpha *= 0.28
 	alpha *= lerpf(0.42, 1.0, approach)
 
-	var font_size := (20 if _model.stage_index == 0 else 22) + int(approach * 7.0)
+	var font_size := int(lerpf(20.0, 22.0, clarity)) + int(approach * 7.0)
 	var voice_color := Color(color.r, color.g, color.b, alpha)
-	if _model.stage_index == 0:
+	if clarity < 0.34:
 		var base := center + vector * (50.0 + approach * 30.0)
 		var time := Time.get_ticks_msec() / 120.0
 		for ghost in range(4):
@@ -454,10 +456,30 @@ func _draw_drift_warning(size: Vector2, center: Vector2) -> void:
 	var intensity := float(warning["intensity"])
 	var vector: Vector2 = _model.direction_vector(direction)
 	var anchor := center + vector * (minf(size.x, size.y) * 0.36)
+	if direction == GameplayModel.DIR_LEFT or direction == GameplayModel.DIR_RIGHT:
+		anchor += Vector2(0.0, -54.0)
 	var message: String = DRIFT_WARNING_TEXT[direction]
 	var alpha := 0.45 + intensity * 0.45
 	_draw_centered_text(message, anchor, 22, Color(color.r, color.g, color.b, alpha))
 	draw_line(center, center + _model.ring_drift_offset, Color(color.r, color.g, color.b, 0.25 + intensity * 0.30), 6.0)
+
+
+func _draw_life_boundary(center: Vector2) -> void:
+	var boundary: float = _model.get_game_over_boundary_radius()
+	var drift: float = _model.ring_drift_offset.length()
+	var warning := _model.get_drift_warning()
+	var warning_intensity := float(warning["intensity"])
+	var approach: float = clampf(drift / boundary, 0.0, 1.0)
+	if approach < 0.45 and warning_intensity <= 0.0:
+		return
+
+	var color := Color(0.92, 0.86, 0.62, 0.18 + warning_intensity * 0.42)
+	if warning_intensity > 0.0:
+		var direction := String(warning["direction"])
+		color = DIRECTION_COLORS.get(direction, color)
+		color.a = 0.28 + warning_intensity * 0.52
+	draw_arc(center, boundary, 0.0, TAU, 160, color, 3.0 + warning_intensity * 3.0)
+	draw_arc(center, boundary - 8.0, 0.0, TAU, 160, Color(color.r, color.g, color.b, color.a * 0.32), 1.0)
 
 
 func _voice_anchor(center: Vector2, direction: String) -> Vector2:
@@ -473,9 +495,10 @@ func _voice_anchor(center: Vector2, direction: String) -> Vector2:
 
 
 func _stage_direction_label(direction: String) -> String:
-	if _model.stage_index == 0:
+	var clarity := _model.get_age_clarity()
+	if clarity < 0.32:
 		return "░░░"
-	if _model.stage_index == 3:
+	if _model.get_run_progress() > 0.74:
 		var symbol := _model.get_direction_symbol(direction)
 		return symbol.replace(" / ", " / …")
 	return _model.get_direction_symbol(direction)
@@ -494,10 +517,16 @@ func _draw_life_vision(size: Vector2, center: Vector2) -> void:
 	if darkness <= 0.02:
 		return
 
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, darkness * 0.72), true)
-	var far_radius := maxf(size.x, size.y) * 0.82
-	draw_circle(self_center, far_radius, Color(0.0, 0.0, 0.0, darkness * 0.18))
-	draw_circle(self_center + Vector2(0.0, -vision_radius * 0.72), vision_radius * 0.78, Color(0.0, 0.0, 0.0, darkness * 0.12))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, darkness * 0.44), true)
+	var left := maxf(0.0, self_center.x - vision_radius)
+	var right := minf(size.x, self_center.x + vision_radius)
+	var top := maxf(0.0, self_center.y - vision_radius)
+	var bottom := minf(size.y, self_center.y + vision_radius)
+	var outside_alpha := darkness * 0.42
+	draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, top)), Color(0.0, 0.0, 0.0, outside_alpha), true)
+	draw_rect(Rect2(Vector2(0.0, bottom), Vector2(size.x, size.y - bottom)), Color(0.0, 0.0, 0.0, outside_alpha), true)
+	draw_rect(Rect2(Vector2(0.0, top), Vector2(left, bottom - top)), Color(0.0, 0.0, 0.0, outside_alpha), true)
+	draw_rect(Rect2(Vector2(right, top), Vector2(size.x - right, bottom - top)), Color(0.0, 0.0, 0.0, outside_alpha), true)
 	for attack in _model.attacks:
 		var direction := String(attack["direction"])
 		var vector: Vector2 = _model.direction_vector(direction)
@@ -509,6 +538,12 @@ func _draw_life_vision(size: Vector2, center: Vector2) -> void:
 		var glow_alpha := lerpf(0.035, 0.18, approach) * darkness
 		draw_circle(glow_center, glow_radius, Color(color.r, color.g, color.b, glow_alpha))
 	draw_circle(self_center, 46.0, Color(CORE_COLOR.r, CORE_COLOR.g, CORE_COLOR.b, darkness * 0.12))
+
+
+func _visibility_at(point: Vector2, self_center: Vector2) -> float:
+	var radius := _model.get_age_vision_radius()
+	var softness := 120.0
+	return 1.0 - smoothstep(radius, radius + softness, point.distance_to(self_center))
 
 
 func _draw_centering_veil(size: Vector2, center: Vector2) -> void:
@@ -551,15 +586,9 @@ func _draw_progress_bar(rect: Rect2, progress: float, color: Color) -> void:
 
 
 func _attack_radius() -> float:
-	match _model.stage_index:
-		0:
-			return 58.0
-		1:
-			return 28.0
-		2:
-			return 22.0
-		_:
-			return 24.0
+	var clarity := _model.get_age_clarity()
+	var old_blur := smoothstep(0.68, 1.0, _model.get_run_progress())
+	return lerpf(58.0, 22.0, clarity) + old_blur * 5.0
 
 
 func _shake_offset() -> Vector2:
@@ -596,44 +625,51 @@ func _play_attack_sound(attack: Dictionary, intensity: float) -> void:
 	var direction := String(attack["direction"])
 	var distance := float(attack["distance"])
 	var pitch_scale := _model.get_approach_pitch_scale(distance)
+	var clarity := _model.get_age_audio_clarity()
 	var volume := lerpf(0.07, 0.27, maxf(intensity, _model.get_approach_intensity(distance)))
 	if _model.centering_active:
 		volume *= 0.34
 		pitch_scale *= 0.82
 	if attack_kind == GameplayModel.ATTACK_WARM:
-		_play_tone(620.0 * pitch_scale, 0.18, volume * 0.82, "sine")
+		_play_tone(620.0 * pitch_scale, 0.24, volume * 0.86, "breath_heartbeat")
 		return
 
 	var frequency: float = DIRECTION_TONES[direction]
-	if _model.stage_index == 0:
+	if clarity < 0.34:
 		_play_tone(frequency * 0.42 * pitch_scale, 0.36, volume * 1.05, "murmur")
-	elif _model.stage_index == 3 or _model.centering_active:
-		_play_tone(frequency * 0.58 * pitch_scale, 0.20, volume, "muffled")
-	elif direction == GameplayModel.DIR_DOWN:
-		_play_tone(frequency * pitch_scale, 0.20, volume, "pulse")
-	elif direction == GameplayModel.DIR_RIGHT:
-		_play_tone(frequency * pitch_scale, 0.10, volume, "sharp")
-	else:
-		_play_tone(frequency * pitch_scale, 0.14, volume, "sine")
+		return
+	if clarity < 0.68:
+		_play_tone(frequency * 0.62 * pitch_scale, 0.22, volume, "muffled")
+		return
+
+	match direction:
+		GameplayModel.DIR_UP:
+			_play_tone(frequency * 2.8 * pitch_scale, 0.12, volume, "monitor_beep")
+		GameplayModel.DIR_DOWN:
+			_play_tone(frequency * 0.82 * pitch_scale, 0.24, volume, "ventilator")
+		GameplayModel.DIR_LEFT:
+			_play_tone(frequency * 1.35 * pitch_scale, 0.18, volume, "stutter_tick")
+		_:
+			_play_tone(frequency * 1.75 * pitch_scale, 0.16, volume, "alarm")
 
 
 func _play_event_sound(kind: String, direction: String) -> void:
 	match kind:
 		"perfect":
-			_play_tone(760.0, 0.22, 0.20, "heartbeat")
+			_play_tone(760.0, 0.30, 0.32, "heartbeat")
 		"parry":
-			_play_tone(520.0, 0.09, 0.15, "sine")
+			_play_tone(680.0, 0.22, 0.22, "heartbeat")
 		"hit":
 			var frequency: float = DIRECTION_TONES.get(direction, 120.0)
-			_play_tone(frequency * 0.48, 0.24, 0.24, "noise")
+			_play_tone(frequency * 0.68, 0.26, 0.26, "arrhythmia")
 		"whiff", "locked", "stunned":
-			_play_tone(150.0, 0.08, 0.16, "sharp")
+			_play_tone(150.0, 0.10, 0.16, "dry_error")
 		"warm":
-			_play_tone(880.0, 0.22, 0.18, "sine")
+			_play_tone(760.0, 0.30, 0.20, "breath_heartbeat")
 		"rejected":
-			_play_tone(210.0, 0.18, 0.20, "noise")
+			_play_tone(880.0, 0.22, 0.22, "alarm")
 		"game_over":
-			_play_tone(72.0, 0.45, 0.26, "pulse")
+			_play_tone(620.0, 0.86, 0.26, "flatline")
 
 
 func _play_tone(frequency: float, duration: float, volume: float, shape: String) -> void:
@@ -658,6 +694,30 @@ func _play_tone(frequency: float, duration: float, volume: float, shape: String)
 			var first := 1.0 if t < duration * 0.30 else 0.0
 			var second := 0.62 if t > duration * 0.48 and t < duration * 0.72 else 0.0
 			sample = sin(TAU * frequency * t) * first + sin(TAU * frequency * 0.62 * t) * second
+		elif shape == "breath_heartbeat":
+			var breath := sin(TAU * 2.0 * t) * 0.24
+			var beat := (1.0 if t < duration * 0.22 else 0.0) * sin(TAU * frequency * t)
+			sample = breath + beat * 0.70
+		elif shape == "monitor_beep":
+			sample = sin(TAU * frequency * t) if t < duration * 0.42 else 0.0
+		elif shape == "ventilator":
+			var pump := sin(TAU * frequency * 0.34 * t)
+			var valve := 1.0 if fmod(t * 4.0, 1.0) < 0.45 else 0.18
+			sample = pump * valve
+		elif shape == "stutter_tick":
+			var gate := 1.0 if fmod(t * 18.0, 1.0) < 0.18 or fmod(t * 7.0, 1.0) < 0.10 else 0.0
+			sample = signf(sin(TAU * frequency * t)) * gate
+		elif shape == "alarm":
+			var sweep := frequency * (1.0 + 0.18 * sin(TAU * 5.0 * t))
+			sample = signf(sin(TAU * sweep * t)) * (0.70 + 0.30 * sin(TAU * 9.0 * t))
+		elif shape == "arrhythmia":
+			var gate := 1.0 if t < duration * 0.20 or (t > duration * 0.46 and t < duration * 0.58) else 0.0
+			sample = (sin(TAU * frequency * t) * 0.55 + randf_range(-0.45, 0.45)) * gate
+		elif shape == "dry_error":
+			var gate := 1.0 if t < duration * 0.32 else 0.0
+			sample = signf(sin(TAU * frequency * t)) * gate
+		elif shape == "flatline":
+			sample = sin(TAU * frequency * t) * 0.85
 		elif shape == "murmur":
 			var veil := randf_range(-0.32, 0.32)
 			var wobble := 0.54 + 0.46 * sin(TAU * 4.5 * t)
