@@ -17,6 +17,8 @@ func _run_tests() -> void:
 	_test_hit_grants_invulnerability()
 	_test_centering_moves_ring_toward_true_center()
 	_test_perfect_parry_repairs_direction_level()
+	_test_accepting_warm_voice_repairs_drift()
+	_test_parrying_warm_voice_rejects_it()
 
 
 func _test_childhood_hit_has_anchoring_weight_and_drifts_ring() -> void:
@@ -69,6 +71,35 @@ func _test_perfect_parry_repairs_direction_level() -> void:
 	_expect_equal(result.kind, "perfect", "attack exactly on ring radius should be perfect")
 	_expect_equal(model.parameter_levels[GameplayModel.DIR_LEFT], 1, "perfect parry should repair linked direction")
 	_expect_equal(model.stats.perfects[GameplayModel.DIR_LEFT], 1, "perfect stat should record Left perfect")
+
+
+func _test_accepting_warm_voice_repairs_drift() -> void:
+	var model = GameplayModel.new()
+	model.ring_drift_offset = Vector2(80.0, 0.0)
+	model.self_meter = 1.0
+	model.parameter_levels[GameplayModel.DIR_RIGHT] = 2
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS + 1.0, GameplayModel.ATTACK_WARM)
+
+	model.tick(0.01, false)
+
+	_expect_equal(model.last_event.kind, "warm", "warm voice should be accepted when it reaches the core")
+	_expect_true(model.ring_drift_offset.x < 80.0, "accepted warm voice should repair drift")
+	_expect_true(model.self_meter > 1.0, "accepted warm voice should restore Self Meter")
+	_expect_equal(model.parameter_levels[GameplayModel.DIR_RIGHT], 1, "accepted warm voice should repair the strongest parameter")
+	_expect_equal(model.stats.warm_accepted, 1, "accepted warm stat should increment")
+
+
+func _test_parrying_warm_voice_rejects_it() -> void:
+	var model = GameplayModel.new()
+	model.self_meter = 2.0
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.RING_RADIUS, GameplayModel.ATTACK_WARM)
+
+	var result = model.attempt_parry(GameplayModel.DIR_LEFT)
+
+	_expect_equal(result.kind, "rejected", "parrying warm voice should reject it")
+	_expect_equal(model.attacks.size(), 0, "rejected warm voice should be removed")
+	_expect_true(model.self_meter < 2.0, "rejecting warm voice should cost Self Meter")
+	_expect_equal(model.stats.warm_rejected, 1, "rejected warm stat should increment")
 
 
 func _expect_equal(actual, expected, message: String) -> void:

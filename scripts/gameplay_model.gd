@@ -5,6 +5,8 @@ const DIR_DOWN := "down"
 const DIR_LEFT := "left"
 const DIR_RIGHT := "right"
 const DIRECTIONS := [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT]
+const ATTACK_PRESSURE := "pressure"
+const ATTACK_WARM := "warm"
 const DIRECTION_VECTORS := {
 	DIR_UP: Vector2.UP,
 	DIR_DOWN: Vector2.DOWN,
@@ -48,6 +50,7 @@ const VOICES := {
 	DIR_LEFT: ["再想想。", "等等。", "你确定吗？", "还是算了。"],
 	DIR_RIGHT: ["现在。", "快。", "别错过。", "证明自己。"],
 }
+const WARM_VOICES := ["可以慢一点。", "我在。", "不用证明。", "先回来。"]
 
 var parameter_levels: Dictionary
 var stats: Dictionary
@@ -83,6 +86,8 @@ func reset() -> void:
 		"parries": _direction_map(0),
 		"perfects": _direction_map(0),
 		"whiffs": 0,
+		"warm_accepted": 0,
+		"warm_rejected": 0,
 	}
 	_voice_indices = _direction_map(0)
 	attacks.clear()
@@ -134,12 +139,13 @@ func tick(delta: float, center_pressed: bool = false) -> void:
 	_update_history(delta)
 
 
-func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE) -> Dictionary:
+func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE, attack_kind: String = ATTACK_PRESSURE) -> Dictionary:
 	var attack := {
 		"id": _next_attack_id,
 		"direction": direction,
 		"distance": distance,
-		"voice": _next_voice(direction),
+		"kind": attack_kind,
+		"voice": _next_voice(direction, attack_kind),
 	}
 	_next_attack_id += 1
 	attacks.append(attack)
@@ -162,6 +168,13 @@ func attempt_parry(direction: String) -> Dictionary:
 		return _set_event({"kind": "whiff", "direction": direction})
 
 	var attack := attacks[target_index]
+	if attack.get("kind", ATTACK_PRESSURE) == ATTACK_WARM:
+		attacks.remove_at(target_index)
+		self_meter = maxf(0.0, self_meter - 1.0)
+		stats["warm_rejected"] += 1
+		whiff_lock_timer = WHIFF_LOCK_DURATION
+		return _set_event({"kind": "rejected", "direction": direction})
+
 	var accuracy := _ring_accuracy(attack)
 	var perfect := accuracy <= PERFECT_BAND
 	attacks.remove_at(target_index)
@@ -266,8 +279,9 @@ func _spawn_next_attack() -> void:
 		if allowed.has(direction):
 			candidates.append(direction)
 	var direction: String = candidates[_spawn_count % candidates.size()]
+	var attack_kind := ATTACK_WARM if stage_index >= 2 and _spawn_count % 9 == 5 else ATTACK_PRESSURE
 	_spawn_count += 1
-	spawn_attack(direction)
+	spawn_attack(direction, SPAWN_DISTANCE, attack_kind)
 
 
 func _spawn_interval() -> float:
@@ -281,7 +295,9 @@ func _update_attacks(delta: float) -> void:
 		attacks[index] = attack
 
 		if float(attack["distance"]) <= CORE_RADIUS:
-			if invulnerable_timer <= 0.0:
+			if attack.get("kind", ATTACK_PRESSURE) == ATTACK_WARM:
+				_accept_warm_voice()
+			elif invulnerable_timer <= 0.0:
 				apply_hit(attack["direction"])
 			attacks.remove_at(index)
 
@@ -317,7 +333,31 @@ func _improve_parameter(direction: String) -> void:
 	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, DRIFT_REPAIR_ON_PERFECT)
 
 
-func _next_voice(direction: String) -> String:
+func _accept_warm_voice() -> void:
+	stats["warm_accepted"] += 1
+	self_meter = minf(SELF_METER_MAX, self_meter + 1.5)
+	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, 42.0)
+	_repair_strongest_parameter()
+	_set_event({"kind": "warm"})
+
+
+func _repair_strongest_parameter() -> void:
+	var strongest_direction := DIR_UP
+	var strongest_level := -1
+	for direction in DIRECTIONS:
+		var level: int = parameter_levels[direction]
+		if level > strongest_level:
+			strongest_level = level
+			strongest_direction = direction
+	if strongest_level > 0:
+		parameter_levels[strongest_direction] = strongest_level - 1
+
+
+func _next_voice(direction: String, attack_kind: String) -> String:
+	if attack_kind == ATTACK_WARM:
+		var warm_index: int = _spawn_count % WARM_VOICES.size()
+		return WARM_VOICES[warm_index]
+
 	var voices: Array = VOICES[direction]
 	var index: int = _voice_indices[direction] % voices.size()
 	_voice_indices[direction] += 1

@@ -11,6 +11,8 @@ The player-facing fantasy is abstract: a life passing through voices and pressur
 
 Design north star: bias should distort the player's perceived center and timing, not merely lower stats. If a mechanic only makes failure more punishing without changing how the player reads the world, it should be cut or treated as feedback, not theme.
 
+Second north star: meaning must be delivered as hand-feel before it is delivered as information. Ring drift should feel physically irritating, and self-centering should feel like a small release. Text, color, and the result screen should name an experience the player's hands already had, not carry the theme by themselves.
+
 ## Core Metaphor
 
 The center is the player's self. Attacks arrive from four fixed directions, each representing a kind of outside pressure:
@@ -41,10 +43,26 @@ Parry outcomes:
 - Normal parry: blocks the attack and grants Self Meter.
 - Perfect parry: blocks the attack, grants more Self Meter, and improves the global parameter linked to that direction.
 - Hit: applies hit stun and worsens the global parameter linked to that direction.
+- Rejected warm voice: if the player reflexively parries a rare warm non-attack voice, it disappears, costs Self Meter, and briefly locks input.
 
 After any hit, the player receives 0.65s of invulnerability. During invulnerability, incoming attacks can remain visible but cannot hit. This prevents stun chains and keeps the run readable.
 
 There is no game over. A run is one life that always reaches its end. Failure changes the final shape of the player's self, but it does not eject the player from the experience.
+
+## Warm Voices
+
+From the youth/midlife stage onward, a small number of incoming objects are not attacks. They use the same radial grammar but should be allowed into the core. If accepted, they restore Self Meter, reduce ring drift, and repair the strongest damaged parameter by one level.
+
+This is the meta-anchoring check. By that point, the game has trained the player that incoming things should be parried. Warm voices test whether the player can notice when that learned reflex has become another anchor.
+
+Warm voice examples:
+
+- "可以慢一点。"
+- "我在。"
+- "不用证明。"
+- "先回来。"
+
+Warm voices should look and sound softer than attacks, but not so different that the player can solve them as a separate UI category immediately. They should be learnable through feel and consequence.
 
 ## Bias Drift And Global Parameters
 
@@ -122,7 +140,8 @@ The game is one continuous run, not four separate levels. Life stages change per
    - Vision gradually darkens again.
    - Attack motion can feel slower because the player has experience, but damaged parameters still matter.
    - Voices lose semantic clarity and return toward sound, direction, and rhythm.
-   - The final challenge is not speed alone; it is staying centered while every learned bias competes for control.
+- The final challenge is not speed alone; it is staying centered while every learned bias competes for control.
+- Rare warm voices may appear and should be allowed in, forcing the player to question the "parry everything" habit.
 
 Runtime target: 4-6 minutes total. Each stage should last roughly 60-90 seconds, with the exact duration tuned for web playtesting.
 
@@ -143,6 +162,7 @@ End reveal:
 
 - Show a simple timeline of the run.
 - Show how each direction's parameter changed over time.
+- Show how many warm voices were accepted versus reflexively rejected.
 - Show an objective attack timeline compared with the player's distorted ring/parameter timeline.
 - Final line: "声音变了。中心记得。"
 
@@ -211,10 +231,10 @@ Core nodes:
 
 Data model:
 
-- Attack: direction, distance_to_center, speed, state.
+- Attack: direction, distance_to_center, speed, state, kind (`pressure` or `warm`).
 - Parameter state: up_level, down_level, left_level, right_level.
 - Player state: self_meter, ring_drift_offset, centering_active, current_stage, invulnerable_timer, whiff_lock_timer.
-- Run stats: hits/parries/perfects by direction, parameter history snapshots.
+- Run stats: hits/parries/perfects by direction, warm accepted/rejected counts, parameter history snapshots.
 
 ## Out Of Scope For MVP
 
@@ -234,9 +254,12 @@ The MVP is successful if:
 - A player can immediately understand that attacks come from four directions and must be parried at the ring.
 - The player can feel that repeated hits pull the ring off-center and change later reads.
 - Self-centering is readable and meaningful.
+- Warm voices make "parry everything" fail as a universal rule without feeling like a cheap trick.
 - The life progression changes perception without breaking input clarity.
 - The final result screen makes the player reflect on how past hits changed later difficulty.
 - The Godot Web export runs in a browser.
+
+Greybox stripped-text test: remove voice lines, social labels, and the result explanation. After two minutes, a fresh player should still describe the experience as something like "the game keeps pushing my center off and I have to get it back." If they only say "it is a parry game where mistakes make the controls worse," the theme is still relying too much on text.
 
 ## Risk Controls
 
@@ -246,6 +269,7 @@ The MVP is successful if:
 - If life-stage visual effects hurt readability, reduce them to vignette, blur, and ring/attack scale changes.
 - If voice/text content is too costly, use short text flashes and directional tones first.
 - If players do not notice parameter changes, exaggerate values rather than adding more explanation.
+- If warm voices feel arbitrary, reduce their frequency and make their accepted/rejected consequences clearer before adding explanatory text.
 
 ## Implementation Defaults
 
@@ -260,11 +284,11 @@ Use these defaults unless playtesting shows a clear problem:
 - Whiff lock: 0.18s.
 - Hit invulnerability: 0.65s.
 - No game over; always complete the life timeline.
+- Warm voices: appear rarely from youth/midlife onward; accepting one restores Self and repairs drift, parrying one rejects it and costs Self.
 - End reveal: short text plus a simple parameter timeline showing how hits and perfect parries changed the run.
 
 ## Stretch Ideas
 
 Only consider these after the MVP is playable in browser:
 
-- Warm non-attack voices that should be allowed into the core. If the player parries them reflexively, they lose Self. This tests the player's learned "everything incoming must be blocked" anchor.
 - Directional "submission" at max parameter level: if one direction reaches level 3 and stays there, some attacks from that direction may be auto-accepted without granting Self until the player perfect-parries or centers enough to break out.

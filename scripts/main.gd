@@ -8,6 +8,7 @@ const MUTED_TEXT := Color(0.62, 0.65, 0.61)
 const LANE_COLOR := Color(0.22, 0.25, 0.25, 0.62)
 const RING_COLOR := Color(0.55, 0.86, 0.94, 0.58)
 const TRUE_CENTER_COLOR := Color(0.75, 0.76, 0.70, 0.42)
+const WARM_COLOR := Color(0.96, 0.88, 0.62)
 const DIRECTION_COLORS := {
 	GameplayModel.DIR_UP: Color(0.70, 0.78, 0.95),
 	GameplayModel.DIR_DOWN: Color(0.95, 0.72, 0.34),
@@ -15,6 +16,12 @@ const DIRECTION_COLORS := {
 	GameplayModel.DIR_RIGHT: Color(1.0, 0.45, 0.36),
 }
 const DIRECTION_LABELS := {
+	GameplayModel.DIR_UP: "上",
+	GameplayModel.DIR_DOWN: "下",
+	GameplayModel.DIR_LEFT: "左",
+	GameplayModel.DIR_RIGHT: "右",
+}
+const ENDING_DIRECTION_LABELS := {
 	GameplayModel.DIR_UP: "上 / 规训",
 	GameplayModel.DIR_DOWN: "下 / 责任",
 	GameplayModel.DIR_LEFT: "左 / 审慎",
@@ -28,6 +35,8 @@ const EVENT_TEXT := {
 	"locked": "失手",
 	"stunned": "硬直",
 	"centering": "归中",
+	"warm": "接住",
+	"rejected": "错拒",
 }
 
 var _font := ThemeDB.fallback_font
@@ -107,7 +116,7 @@ func _show_event(event: Dictionary) -> void:
 
 	_feedback_text = EVENT_TEXT.get(kind, kind)
 	var direction := String(event.get("direction", ""))
-	_feedback_color = DIRECTION_COLORS.get(direction, TEXT_COLOR)
+	_feedback_color = WARM_COLOR if kind == "warm" or kind == "rejected" else DIRECTION_COLORS.get(direction, TEXT_COLOR)
 	_feedback_timer = 0.65
 	if kind == "hit":
 		_shake_timer = 0.22
@@ -144,16 +153,21 @@ func _draw_attacks(center: Vector2) -> void:
 		var direction := String(attack["direction"])
 		var vector: Vector2 = _model.direction_vector(direction)
 		var position := center + vector * float(attack["distance"])
-		var color: Color = DIRECTION_COLORS[direction]
+		var is_warm := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)) == GameplayModel.ATTACK_WARM
+		var color: Color = WARM_COLOR if is_warm else DIRECTION_COLORS[direction]
 		var radius := _attack_radius()
 		var blur_scale := 2.4 if _model.stage_index == 0 else 1.55
 		if _model.stage_index == 3:
 			blur_scale = 1.9
 
-		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10))
-		draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25))
-		draw_circle(position, radius, color)
-		draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28))
+		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10 if not is_warm else 0.18))
+		if is_warm:
+			draw_arc(position, radius * 1.35, 0.0, TAU, 48, Color(color.r, color.g, color.b, 0.62), 3.0)
+			draw_circle(position, radius * 0.62, Color(color.r, color.g, color.b, 0.92))
+		else:
+			draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25))
+			draw_circle(position, radius, color)
+			draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28))
 
 
 func _draw_ring(center: Vector2) -> void:
@@ -236,9 +250,11 @@ func _draw_ending(size: Vector2, center: Vector2) -> void:
 		var hits: int = _model.stats["hits"][direction]
 		var perfects: int = _model.stats["perfects"][direction]
 		var level: int = _model.parameter_levels[direction]
-		var text := "%s  命中 %d  校准 %d  最终 %d" % [DIRECTION_LABELS[direction], hits, perfects, level]
+		var text := "%s  命中 %d  校准 %d  最终 %d" % [ENDING_DIRECTION_LABELS[direction], hits, perfects, level]
 		_draw_text(text, start + Vector2(0.0, line * 28.0), 18, DIRECTION_COLORS[direction])
 		line += 1
+
+	_draw_text("暖声  接住 %d  错拒 %d" % [_model.stats["warm_accepted"], _model.stats["warm_rejected"]], start + Vector2(0.0, line * 28.0), 18, WARM_COLOR)
 
 	_draw_centered_text("R", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
 
