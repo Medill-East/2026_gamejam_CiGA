@@ -90,6 +90,7 @@ var parameter_levels: Dictionary
 var stats: Dictionary
 var attacks: Array[Dictionary] = []
 var history: Array[Dictionary] = []
+var attack_timeline: Array[Dictionary] = []
 
 var ring_drift_offset := Vector2.ZERO
 var self_meter := 0.0
@@ -129,6 +130,7 @@ func reset() -> void:
 	_voice_indices = _direction_map(0)
 	attacks.clear()
 	history.clear()
+	attack_timeline.clear()
 	ring_drift_offset = Vector2.ZERO
 	self_meter = 0.0
 	whiff_lock_timer = 0.0
@@ -190,6 +192,13 @@ func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE, attack_ki
 	}
 	_next_attack_id += 1
 	attacks.append(attack)
+	attack_timeline.append({
+		"id": attack["id"],
+		"time": elapsed_time,
+		"stage": stage_index,
+		"direction": direction,
+		"kind": attack_kind,
+	})
 	current_voice = attack["voice"]
 	return attack
 

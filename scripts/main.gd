@@ -294,7 +294,8 @@ func _draw_ending(size: Vector2, center: Vector2) -> void:
 	else:
 		_draw_centered_text("这一生走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
 		_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
-	_draw_history_chart(Rect2(center + Vector2(-360.0, -150.0), Vector2(720.0, 210.0)))
+	_draw_objective_attack_timeline(Rect2(center + Vector2(-360.0, -184.0), Vector2(720.0, 40.0)))
+	_draw_history_chart(Rect2(center + Vector2(-360.0, -128.0), Vector2(720.0, 196.0)))
 
 	var start := center + Vector2(-355.0, 104.0)
 	var line := 0
@@ -309,6 +310,43 @@ func _draw_ending(size: Vector2, center: Vector2) -> void:
 	_draw_text("暖声  接住 %d  错拒 %d" % [_model.stats["warm_accepted"], _model.stats["warm_rejected"]], start + Vector2(0.0, line * 28.0), 18, WARM_COLOR)
 
 	_draw_centered_text("R", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
+
+
+func _draw_objective_attack_timeline(rect: Rect2) -> void:
+	draw_rect(rect, Color(0.08, 0.085, 0.08, 0.42), true)
+	_draw_text("客观来袭", rect.position + Vector2(12.0, 25.0), 14, MUTED_TEXT)
+
+	var track_start := rect.position.x + 92.0
+	var track_width := rect.size.x - 112.0
+	var mid_y := rect.position.y + rect.size.y * 0.56
+	for stage in range(1, GameplayModel.STAGE_NAMES.size()):
+		var x := track_start + track_width * (float(stage) / float(GameplayModel.STAGE_NAMES.size()))
+		draw_line(Vector2(x, rect.position.y + 8.0), Vector2(x, rect.position.y + rect.size.y - 8.0), Color(0.38, 0.38, 0.34, 0.24), 1.0)
+	draw_line(Vector2(track_start, mid_y), Vector2(track_start + track_width, mid_y), Color(0.52, 0.52, 0.47, 0.32), 1.0)
+
+	for entry in _model.attack_timeline:
+		var time := float(entry["time"])
+		var direction := String(entry["direction"])
+		var kind := String(entry.get("kind", GameplayModel.ATTACK_PRESSURE))
+		var x := track_start + track_width * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
+		var y := mid_y + _objective_timeline_lane_offset(direction)
+		var color: Color = WARM_COLOR if kind == GameplayModel.ATTACK_WARM else DIRECTION_COLORS[direction]
+		if kind == GameplayModel.ATTACK_WARM:
+			draw_arc(Vector2(x, y), 5.5, 0.0, TAU, 24, Color(color.r, color.g, color.b, 0.88), 2.0)
+		else:
+			draw_line(Vector2(x, y - 7.0), Vector2(x, y + 7.0), Color(color.r, color.g, color.b, 0.82), 2.0)
+
+
+func _objective_timeline_lane_offset(direction: String) -> float:
+	match direction:
+		GameplayModel.DIR_UP:
+			return -12.0
+		GameplayModel.DIR_DOWN:
+			return 12.0
+		GameplayModel.DIR_LEFT:
+			return -4.0
+		_:
+			return 4.0
 
 
 func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_warm: bool) -> void:

@@ -20,6 +20,7 @@ func _run_tests() -> void:
 	_test_perfect_parry_repairs_direction_level()
 	_test_accepting_warm_voice_repairs_drift()
 	_test_parrying_warm_voice_rejects_it()
+	_test_objective_attack_timeline_records_spawns()
 	_test_childhood_voice_is_muffled()
 	_test_childhood_voice_is_garbled_not_readable()
 	_test_stage_changes_direction_voice_content()
@@ -126,6 +127,25 @@ func _test_parrying_warm_voice_rejects_it() -> void:
 	_expect_equal(model.attacks.size(), 0, "rejected warm voice should be removed")
 	_expect_true(model.self_meter < 2.0, "rejecting warm voice should cost Self Meter")
 	_expect_equal(model.stats.warm_rejected, 1, "rejected warm stat should increment")
+
+
+func _test_objective_attack_timeline_records_spawns() -> void:
+	var model = GameplayModel.new()
+	model.elapsed_time = 123.0
+	model.set_stage_index(2)
+
+	var attack = model.spawn_attack(GameplayModel.DIR_DOWN, GameplayModel.SPAWN_DISTANCE, GameplayModel.ATTACK_WARM)
+	var timeline = model.get("attack_timeline")
+
+	_expect_true(timeline is Array, "model should expose an objective attack timeline array")
+	if not timeline is Array:
+		return
+	_expect_equal(timeline.size(), 1, "spawned attacks should be recorded for the objective reveal timeline")
+	_expect_equal(timeline[0].id, attack.id, "timeline should reference the attack id")
+	_expect_equal(timeline[0].time, 123.0, "timeline should record objective spawn time")
+	_expect_equal(timeline[0].stage, 2, "timeline should record stage at spawn")
+	_expect_equal(timeline[0].direction, GameplayModel.DIR_DOWN, "timeline should record objective direction")
+	_expect_equal(timeline[0].kind, GameplayModel.ATTACK_WARM, "timeline should record pressure or warm kind")
 
 
 func _test_childhood_voice_is_muffled() -> void:
