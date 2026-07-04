@@ -108,7 +108,7 @@ const VOICES_BY_STAGE := [
 	},
 ]
 const WARM_VOICES := ["可以慢一点。", "我在。", "不用证明。", "先回来。"]
-const VOICE_ASSET_ROOT := "res://assets/voices/"
+const VOICE_ASSET_ROOT := "res://assets/voices/gptsovits/"
 
 var parameter_levels: Dictionary
 var stats: Dictionary
@@ -480,6 +480,10 @@ func get_warm_voice_asset_path() -> String:
 	return VOICE_ASSET_ROOT + "warm.wav"
 
 
+func get_voice_generation_backend() -> String:
+	return "gpt_sovits_assets"
+
+
 func get_approach_intensity(distance: float) -> float:
 	var normalized := 1.0 - ((distance - CORE_RADIUS) / (SPAWN_DISTANCE - CORE_RADIUS))
 	return clampf(normalized, 0.0, 1.0)
@@ -487,6 +491,26 @@ func get_approach_intensity(distance: float) -> float:
 
 func get_approach_pitch_scale(distance: float) -> float:
 	return lerpf(0.72, 1.22, get_approach_intensity(distance))
+
+
+func get_parry_readiness(distance: float) -> Dictionary:
+	var accuracy := absf(distance - RING_RADIUS)
+	var active_limit := get_parry_width() * 0.5
+	if accuracy <= active_limit:
+		return {
+			"state": "ready",
+			"intensity": 1.0 - clampf(accuracy / active_limit, 0.0, 1.0) * 0.35,
+		}
+	if distance > RING_RADIUS:
+		var early_range := maxf(1.0, SPAWN_DISTANCE - RING_RADIUS)
+		return {
+			"state": "early",
+			"intensity": 1.0 - clampf((distance - RING_RADIUS) / early_range, 0.0, 1.0),
+		}
+	return {
+		"state": "late",
+		"intensity": 1.0 - clampf((RING_RADIUS - distance) / maxf(1.0, RING_RADIUS - CORE_RADIUS), 0.0, 1.0),
+	}
 
 
 func get_drift_warning() -> Dictionary:

@@ -34,8 +34,8 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
   Rule: **never hand off a red tree**; Claude is the verify-gate before "done" is trusted.
 - **Verification backbone:** `tests/run_checks.sh` (model + parse safety, does not trust exit code),
   windowed `tests/capture_visuals.gd` (pixel asserts: darkness / single childhood glow / red /
-  pink / no empty-scene cross axes + evidence PNGs), `tests/run_export_check.sh` (web export
-  artifacts).
+  pink / no empty-scene cross axes / red pressure-ready heart ring + evidence PNGs),
+  `tests/run_export_check.sh` (web export artifacts).
 - **Kept decisions:** Game Over **ON** (drift threshold; still routes into the ending reveal) ·
   Chinese voice lines · Web target, single-threaded export.
 
@@ -54,8 +54,11 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
   phrases. High-density ending is covered by `09_life_signal_ending_dense.png`; still needs human
   readability review.
 - **Feel, not yet human-verified:** does drift feel "先烦", centering "后爽", 快慢刀 read right, do the
-  one-beep parry / flatline / local voice assets land, and does Left hold feel like "思虑" rather
-  than a bug. Needs 无涘's playtest on the current GREEN build.
+  one-beep parry / flatline / layered murmur fallback land, and does Left hold feel like "思虑"
+  rather than a bug. Needs 无涘's playtest on the current GREEN build.
+- **Voice asset direction:** macOS `say` is no longer the default asset path. Runtime first looks for
+  GPT-SoVITS-generated WAVs under `assets/voices/gptsovits/`; if missing, it uses procedural layered
+  murmurs so the game still sounds like a crowd of low voices rather than system narration.
 
 ---
 
@@ -170,6 +173,16 @@ concrete shaping phrases. Evidence screenshots:
 `builds/visual_evidence/04_no_axis_empty.png`,
 `builds/visual_evidence/06_adult_local_vision.png`,
 `builds/visual_evidence/09_life_signal_ending_dense.png`.
+
+### 15. Codex readability + voice-pipeline batch — 2026-07-05
+Driven by 无涘's follow-up that the screen no longer made clear **when to press / when not to press**,
+and the macOS `say` assets sounded uncanny rather than like voices in a crowd. Changes: the model now
+exposes parry-readiness (`early` / `ready` / `late`) for visual/audio cues; when a pressure attack
+enters the parry band, the heart ring turns red and pulses as the non-coordinate timing anchor;
+missing voice assets no longer try to play system TTS, instead falling back to layered procedural
+murmurs; default voice slots moved to `assets/voices/gptsovits/`; old `say` WAVs and generator were
+removed; `tools/generate_voice_assets_gptsovits.py` documents the local GPT-SoVITS API handoff.
+Evidence screenshot: `builds/visual_evidence/05_pressure_ready_cue.png`.
 
 ---
 

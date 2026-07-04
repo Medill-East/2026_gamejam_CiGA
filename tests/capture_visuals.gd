@@ -43,16 +43,18 @@ func _process(_delta: float) -> bool:
 		5: _grab_color("03_warm_voice_color", 0.0, "warm")
 		6: _state_no_axis_empty()
 		7: _grab_no_axis("04_no_axis_empty")
-		8: _state_adolescent_vision()
-		9: _grab_local_vision("05_adolescent_local_vision")
-		10: _state_adult_vision()
-		11: _grab_local_vision("06_adult_local_vision")
-		12: _state_old_vision()
-		13: _grab_local_vision("07_old_age_local_vision")
-		14: _state_game_over_boundary()
-		15: _grab_boundary("08_game_over_boundary")
-		16: _state_ending_signal()
-		17: _grab_plain("09_life_signal_ending_dense")
+		8: _state_pressure_ready()
+		9: _grab_ready_cue("05_pressure_ready_cue")
+		10: _state_adolescent_vision()
+		11: _grab_local_vision("06_adolescent_local_vision")
+		12: _state_adult_vision()
+		13: _grab_local_vision("07_adult_local_vision")
+		14: _state_old_vision()
+		15: _grab_local_vision("08_old_age_local_vision")
+		16: _state_game_over_boundary()
+		17: _grab_boundary("09_game_over_boundary")
+		18: _state_ending_signal()
+		19: _grab_plain("10_life_signal_ending_dense")
 		_:
 			_finish()
 			return true
@@ -92,6 +94,15 @@ func _state_no_axis_empty() -> void:
 	m.reset()
 	m.elapsed_time = 130.0
 	m.set_stage_index(2)
+	_main.queue_redraw()
+
+
+func _state_pressure_ready() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 130.0
+	m.set_stage_index(2)
+	m.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.RING_RADIUS)
 	_main.queue_redraw()
 
 
@@ -202,6 +213,20 @@ func _grab_local_vision(name: String) -> void:
 func _grab_no_axis(name: String) -> void:
 	var img := _capture(name)
 	_assert_no_axis_lines(img, name)
+
+
+func _grab_ready_cue(name: String) -> void:
+	var img := _capture(name)
+	var center := Vector2(img.get_width(), img.get_height()) * 0.5
+	var cue_pos := center + Vector2.UP * GameplayModel.RING_RADIUS
+	var c := img.get_pixel(int(cue_pos.x), int(cue_pos.y))
+	var ok := c.r > 0.42 and c.r > c.g * 1.25 and c.r > c.b * 1.25
+	var rgb := "r=%.3f g=%.3f b=%.3f" % [c.r, c.g, c.b]
+	if ok:
+		print("VISUAL_CHECK ", name, " ", rgb, " PASS(pressure ready cue)")
+	else:
+		print("VISUAL_CHECK ", name, " ", rgb, " FAIL(no red heart-ring ready cue)")
+		_failures += 1
 
 
 func _grab_plain(name: String) -> void:

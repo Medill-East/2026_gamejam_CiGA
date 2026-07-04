@@ -53,6 +53,8 @@ func _run_tests() -> void:
 	_test_left_thought_pressure_requires_a_short_hold()
 	_test_shifted_attack_offset_is_public_for_visuals()
 	_test_voice_asset_slots_exist_for_stage_direction_lines()
+	_test_parry_timing_readiness_explains_when_to_press()
+	_test_voice_generation_pipeline_prefers_gpt_sovits_assets()
 
 
 func _test_childhood_hit_has_anchoring_weight_and_drifts_ring() -> void:
@@ -614,7 +616,33 @@ func _test_voice_asset_slots_exist_for_stage_direction_lines() -> void:
 			var path: String = model.call("get_voice_asset_path", stage, direction)
 			_expect_true(path.begins_with("res://assets/voices/"), "voice assets should live under assets/voices")
 			_expect_true(path.ends_with(".wav"), "voice asset slots should be WAV files")
-			_expect_true(FileAccess.file_exists(path), "voice asset should exist: %s" % path)
+			_expect_true(path.contains("/gptsovits/"), "default voice slots should target replaceable GPT-SoVITS assets")
+
+
+func _test_parry_timing_readiness_explains_when_to_press() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_parry_readiness"), "model should expose timing readability for visual/audio cues")
+	if not model.has_method("get_parry_readiness"):
+		return
+
+	var too_early: Dictionary = model.call("get_parry_readiness", GameplayModel.RING_RADIUS + model.get_parry_width())
+	var ready: Dictionary = model.call("get_parry_readiness", GameplayModel.RING_RADIUS)
+	var too_late: Dictionary = model.call("get_parry_readiness", GameplayModel.CORE_RADIUS + 2.0)
+
+	_expect_equal(too_early.state, "early", "far pressure should read as too early")
+	_expect_equal(ready.state, "ready", "pressure at the parry band should clearly read as ready")
+	_expect_true(float(ready.intensity) > 0.95, "ready cue should be visually strong")
+	_expect_equal(too_late.state, "late", "pressure inside the parry band should read as too late")
+
+
+func _test_voice_generation_pipeline_prefers_gpt_sovits_assets() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_voice_generation_backend"), "model should expose the intended offline voice asset pipeline")
+	if not model.has_method("get_voice_generation_backend"):
+		return
+
+	_expect_equal(model.call("get_voice_generation_backend"), "gpt_sovits_assets", "voice generation should target GPT-SoVITS replacement assets, not macOS say")
+	_expect_true(FileAccess.file_exists("res://tools/generate_voice_assets_gptsovits.py"), "GPT-SoVITS asset-generation helper should exist")
 
 
 func _expect_equal(actual, expected, message: String) -> void:

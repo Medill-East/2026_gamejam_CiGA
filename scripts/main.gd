@@ -303,11 +303,47 @@ func _draw_presence(center: Vector2) -> void:
 	var clarity := _model.get_age_clarity()
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 330.0)
 	var alpha := lerpf(0.08, 0.22, clarity) + pulse * 0.06
-	draw_circle(center, GameplayModel.RING_RADIUS, Color(RING_COLOR.r, RING_COLOR.g, RING_COLOR.b, alpha * 0.10))
-	draw_arc(center, GameplayModel.RING_RADIUS, 0.18, TAU - 0.18, 96, Color(RING_COLOR.r, RING_COLOR.g, RING_COLOR.b, alpha), 2.0)
+	var cue := _strongest_timing_cue()
+	var cue_state := String(cue.get("state", "none"))
+	var cue_kind := String(cue.get("kind", ""))
+	var cue_intensity := float(cue.get("intensity", 0.0))
+	var cue_color := RING_COLOR
+	var cue_width := 2.0
+	if cue_state == "ready" and cue_kind == GameplayModel.ATTACK_PRESSURE:
+		cue_color = PRESSURE_COLOR
+		alpha = 0.42 + pulse * 0.34 * cue_intensity
+		cue_width = 5.0 + pulse * 3.0
+	elif cue_state == "ready" and cue_kind == GameplayModel.ATTACK_WARM:
+		cue_color = WARM_COLOR
+		alpha = 0.28 + pulse * 0.20 * cue_intensity
+		cue_width = 3.0
+	elif cue_state == "late":
+		cue_color = PRESSURE_COLOR
+		alpha = 0.18 + cue_intensity * 0.20
+	draw_circle(center, GameplayModel.RING_RADIUS, Color(cue_color.r, cue_color.g, cue_color.b, alpha * 0.10))
+	draw_arc(center, GameplayModel.RING_RADIUS, 0.0, TAU, 128, Color(cue_color.r, cue_color.g, cue_color.b, alpha), cue_width)
+	if cue_state == "ready" and cue_kind == GameplayModel.ATTACK_PRESSURE:
+		draw_circle(center, GameplayModel.RING_RADIUS + 8.0 * pulse, Color(PRESSURE_COLOR.r, PRESSURE_COLOR.g, PRESSURE_COLOR.b, 0.050 + pulse * 0.035))
 	if _model.centering_active:
 		var spiral_radius := GameplayModel.RING_RADIUS + 26.0 * sin(Time.get_ticks_msec() / 160.0)
 		draw_arc(center, spiral_radius, 0.0, TAU * 0.82, 96, Color(0.94, 0.9, 0.72, 0.55), 4.0)
+
+
+func _strongest_timing_cue() -> Dictionary:
+	var best := {"state": "none", "kind": "", "intensity": 0.0}
+	for attack in _model.attacks:
+		var readiness: Dictionary = _model.get_parry_readiness(float(attack["distance"]))
+		var state := String(readiness["state"])
+		var intensity := float(readiness["intensity"])
+		if state == "ready":
+			intensity += 1.0
+		if intensity > float(best["intensity"]):
+			best = {
+				"state": state,
+				"kind": String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)),
+				"intensity": intensity,
+			}
+	return best
 
 
 func _draw_core(center: Vector2) -> void:
@@ -666,7 +702,9 @@ func _play_attack_sound(attack: Dictionary, intensity: float, is_new_attack: boo
 		volume *= 0.34
 		pitch_scale *= 0.82
 	if is_new_attack:
-		_play_voice_asset(String(attack.get("voice_asset", "")), clarity, 0.70 if attack_kind == GameplayModel.ATTACK_WARM else 0.48)
+		var played_voice := _play_voice_asset(String(attack.get("voice_asset", "")), clarity, 0.70 if attack_kind == GameplayModel.ATTACK_WARM else 0.48)
+		if not played_voice:
+			_play_whisper_cloud(direction, clarity, volume, attack_kind == GameplayModel.ATTACK_WARM)
 	if attack_kind == GameplayModel.ATTACK_WARM:
 		_play_tone(620.0 * pitch_scale, 0.24, volume * 0.86, "breath_heartbeat")
 		return
@@ -707,12 +745,14 @@ func _play_event_sound(kind: String, direction: String) -> void:
 			_play_tone(620.0, 1.65, 0.28, "flatline")
 
 
-func _play_voice_asset(path: String, clarity: float, volume: float) -> void:
+func _play_voice_asset(path: String, clarity: float, volume: float) -> bool:
 	if path == "" or _sfx_players.is_empty():
-		return
+		return false
+	if not ResourceLoader.exists(path):
+		return false
 	var stream = load(path)
 	if stream == null:
-		return
+		return false
 	var audible := clampf(volume * lerpf(0.14, 0.82, clarity), 0.001, 1.0)
 	var player := _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
@@ -720,6 +760,18 @@ func _play_voice_asset(path: String, clarity: float, volume: float) -> void:
 	player.pitch_scale = lerpf(0.72, 1.0, clarity)
 	player.volume_db = linear_to_db(audible)
 	player.play()
+	return true
+
+
+func _play_whisper_cloud(direction: String, clarity: float, volume: float, is_warm: bool) -> void:
+	var base: float = DIRECTION_TONES.get(direction, 180.0)
+	var whisper_volume := volume * (0.42 if is_warm else 0.58)
+	var layer_count := 2 if clarity > 0.62 else 4
+	for layer in range(layer_count):
+		var detune := 0.56 + float(layer) * 0.17
+		var duration := lerpf(0.42, 0.18, clarity) + float(layer) * 0.025
+		var frequency := base * detune * (0.86 if is_warm else 1.0)
+		_play_tone(frequency, duration, whisper_volume * (1.0 - float(layer) * 0.16), "murmur")
 
 
 func _play_tone(frequency: float, duration: float, volume: float, shape: String) -> void:
