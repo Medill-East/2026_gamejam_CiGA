@@ -173,13 +173,21 @@ func _draw_background(size: Vector2, center: Vector2) -> void:
 
 func _draw_lanes(center: Vector2, size: Vector2) -> void:
 	var lane_length := maxf(size.x, size.y)
+	var allowed := _model.get_allowed_directions()
 	for direction in GameplayModel.DIRECTIONS:
 		var vector: Vector2 = _model.direction_vector(direction)
 		var color: Color = DIRECTION_COLORS[direction]
+		var is_active: bool = allowed.has(direction)
 		var lane_alpha := 0.22 if _model.stage_index == 0 else 0.62
+		if _model.stage_index == 0 and not is_active:
+			lane_alpha = 0.055
 		draw_line(center + vector * 38.0, center + vector * lane_length, Color(LANE_COLOR.r, LANE_COLOR.g, LANE_COLOR.b, lane_alpha), 2.0)
 		var side_anchor := _voice_anchor(center, direction)
-		draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, color.darkened(0.2))
+		if _model.stage_index == 0:
+			if is_active:
+				draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, Color(color.r, color.g, color.b, 0.42))
+		else:
+			draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, color.darkened(0.2))
 		if _model.stage_index > 0:
 			_draw_centered_text(_stage_direction_label(direction), side_anchor - vector * 34.0, 18, Color(color.r, color.g, color.b, 0.72))
 			_draw_centered_text(CONTROL_LABELS[direction], side_anchor - vector * 12.0, 12, Color(color.r, color.g, color.b, 0.36))
@@ -309,9 +317,10 @@ func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_wa
 	if voice == "":
 		return
 
+	var vector: Vector2 = _model.direction_vector(direction)
 	var anchor := _voice_anchor(center, direction)
 	var approach := _model.get_approach_intensity(float(attack["distance"]))
-	var alpha := 0.36 if _model.stage_index == 0 else 0.82
+	var alpha := 0.62 if _model.stage_index == 0 else 0.82
 	if _model.stage_index == 3:
 		alpha = 0.52
 	if is_warm:
@@ -320,6 +329,18 @@ func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_wa
 
 	var font_size := (20 if _model.stage_index == 0 else 22) + int(approach * 7.0)
 	var voice_color := Color(color.r, color.g, color.b, alpha)
+	if _model.stage_index == 0:
+		var base := center + vector * (50.0 + approach * 30.0)
+		var time := Time.get_ticks_msec() / 120.0
+		for ghost in range(4):
+			var jitter := Vector2(
+				sin(time + float(ghost) * 1.9),
+				cos(time * 0.8 + float(ghost) * 1.3)
+			) * (5.0 + float(ghost) * 3.0)
+			var ghost_alpha := alpha * (0.92 - float(ghost) * 0.16)
+			_draw_centered_text(voice, base + jitter, font_size + 4 + ghost * 3, Color(color.r, color.g, color.b, ghost_alpha))
+		return
+
 	if direction == GameplayModel.DIR_LEFT:
 		_draw_text(voice, anchor + Vector2(-120.0, 8.0), font_size, voice_color)
 	elif direction == GameplayModel.DIR_RIGHT:
@@ -515,7 +536,10 @@ func _play_tone(frequency: float, duration: float, volume: float, shape: String)
 		elif shape == "noise":
 			sample = sample * 0.55 + randf_range(-0.45, 0.45)
 		elif shape == "muffled":
-			sample = sin(TAU * frequency * t) * 0.65 + sin(TAU * frequency * 0.5 * t) * 0.35
+			var veil := randf_range(-0.24, 0.24)
+			var wobble := 0.58 + 0.42 * sin(TAU * 3.2 * t)
+			var throat := sin(TAU * frequency * 0.48 * t + sin(TAU * 1.6 * t) * 0.35)
+			sample = (sin(TAU * frequency * t) * 0.30 + throat * 0.50 + veil * 0.20) * wobble
 
 		var attack_env := minf(1.0, float(frame) / (float(sample_rate) * 0.015))
 		var release_env := minf(1.0, float(frames - frame) / (float(sample_rate) * 0.045))

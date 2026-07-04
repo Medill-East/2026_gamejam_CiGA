@@ -43,6 +43,10 @@ const DRIFT_REPAIR_ON_PERFECT := 18.0
 const WARNING_DRIFT := 84.0
 const GAME_OVER_DRIFT := 150.0
 const MAX_DRIFT := 170.0
+const CHILDHOOD_WARNING_DRIFT := 70.0
+const CHILDHOOD_GAME_OVER_DRIFT := 280.0
+const CHILDHOOD_MAX_DRIFT := 300.0
+const CHILDHOOD_DRIFT_MULTIPLIER := 0.5
 const SELF_METER_MAX := 5.0
 const CENTER_COST_PER_SECOND := 1.2
 const CENTER_SPEED := 105.0
@@ -228,11 +232,13 @@ func apply_hit(direction: String) -> Dictionary:
 	parameter_levels[direction] = mini(3, parameter_levels[direction] + weight)
 	stats["hits"][direction] += 1
 
-	ring_drift_offset += DIRECTION_VECTORS[direction] * DRIFT_PER_HIT * weight
-	if ring_drift_offset.length() > MAX_DRIFT:
-		ring_drift_offset = ring_drift_offset.normalized() * MAX_DRIFT
+	var drift_weight := float(weight) * _current_drift_multiplier()
+	ring_drift_offset += DIRECTION_VECTORS[direction] * DRIFT_PER_HIT * drift_weight
+	var max_drift := _current_max_drift()
+	if ring_drift_offset.length() > max_drift:
+		ring_drift_offset = ring_drift_offset.normalized() * max_drift
 
-	if ring_drift_offset.length() >= GAME_OVER_DRIFT:
+	if ring_drift_offset.length() >= _current_game_over_drift():
 		game_over = true
 		completed = true
 		failure_direction = _dominant_drift_direction()
@@ -311,11 +317,13 @@ func get_approach_pitch_scale(distance: float) -> float:
 
 func get_drift_warning() -> Dictionary:
 	var drift := ring_drift_offset.length()
-	if drift < WARNING_DRIFT or game_over:
+	var warning_drift := _current_warning_drift()
+	if drift < warning_drift or game_over:
 		return {"direction": "", "intensity": 0.0}
+	var game_over_drift := _current_game_over_drift()
 	return {
 		"direction": _dominant_drift_direction(),
-		"intensity": clampf((drift - WARNING_DRIFT) / (GAME_OVER_DRIFT - WARNING_DRIFT), 0.0, 1.0),
+		"intensity": clampf((drift - warning_drift) / (game_over_drift - warning_drift), 0.0, 1.0),
 	}
 
 
@@ -443,6 +451,22 @@ func _dominant_drift_direction() -> String:
 	if absf(ring_drift_offset.x) > absf(ring_drift_offset.y):
 		return DIR_RIGHT if ring_drift_offset.x > 0.0 else DIR_LEFT
 	return DIR_DOWN if ring_drift_offset.y > 0.0 else DIR_UP
+
+
+func _current_warning_drift() -> float:
+	return CHILDHOOD_WARNING_DRIFT if stage_index == 0 else WARNING_DRIFT
+
+
+func _current_game_over_drift() -> float:
+	return CHILDHOOD_GAME_OVER_DRIFT if stage_index == 0 else GAME_OVER_DRIFT
+
+
+func _current_max_drift() -> float:
+	return CHILDHOOD_MAX_DRIFT if stage_index == 0 else MAX_DRIFT
+
+
+func _current_drift_multiplier() -> float:
+	return CHILDHOOD_DRIFT_MULTIPLIER if stage_index == 0 else 1.0
 
 
 func _update_history(delta: float) -> void:

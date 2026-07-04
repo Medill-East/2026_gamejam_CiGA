@@ -122,6 +122,7 @@ The game is one continuous run, not four separate levels. Life stages change per
    - Voices are mostly unintelligible sounds; visible text should be garbled marks rather than readable Chinese words.
    - The player learns that attacks can be sensed by direction and timing before they can be understood.
    - Because only Up exists, the player can follow the pressure without understanding it. This doubles as the tutorial and makes early discipline feel natural rather than explained.
+   - Childhood still uses strong early anchoring for long-term parameters, but its drift failure threshold is more forgiving so the player sees warning and bias before losing the run.
 
 2. Adolescence
    - Left and Right attacks are added.
@@ -264,6 +265,7 @@ The MVP is successful if:
 - Warm voices make "parry everything" fail as a universal rule without feeling like a cheap trick.
 - Childhood should feel dark, blurred, and muffled; the words should not read like ordinary subtitles.
 - Childhood should feel like seeing through closed or half-open eyes, not only a dark background.
+- Childhood should warn and remain playable through several low-information misses before it can Game Over.
 - Voice/text fragments should appear from their direction of origin.
 - Each direction needs a distinct visual and audio identity, and its visible label should preserve social meaning rather than only saying "up/down/left/right".
 - If drift becomes extreme, the player receives a clear warning and then Game Over if they do not recover.

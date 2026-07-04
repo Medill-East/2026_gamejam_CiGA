@@ -25,6 +25,9 @@ func _run_tests() -> void:
 	_test_direction_symbols_are_semantic_not_raw_axes()
 	_test_approach_audio_gets_stronger_and_higher_near_core()
 	_test_drift_warning_reports_dominant_direction()
+	_test_childhood_hits_warn_before_game_over()
+	_test_childhood_allows_longer_low_information_onboarding()
+	_test_childhood_repeated_hits_eventually_game_over()
 	_test_excessive_drift_causes_game_over()
 	_test_game_over_during_attack_update_does_not_double_remove()
 
@@ -176,7 +179,7 @@ func _test_drift_warning_reports_dominant_direction() -> void:
 	_expect_equal(model.game_over, false, "warning should appear before game over")
 
 
-func _test_excessive_drift_causes_game_over() -> void:
+func _test_childhood_hits_warn_before_game_over() -> void:
 	var model = GameplayModel.new()
 	model.set_stage_index(0)
 
@@ -184,13 +187,54 @@ func _test_excessive_drift_causes_game_over() -> void:
 	model.apply_hit(GameplayModel.DIR_UP)
 	model.apply_hit(GameplayModel.DIR_UP)
 
+	var warning = model.get_drift_warning()
+
+	_expect_equal(warning.direction, GameplayModel.DIR_UP, "childhood should warn before hard failure")
+	_expect_true(warning.intensity > 0.0, "childhood warning should show visible urgency")
+	_expect_equal(model.game_over, false, "childhood should not game over after only three low-information misses")
+
+
+func _test_childhood_allows_longer_low_information_onboarding() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(0)
+
+	for _index in range(6):
+		model.apply_hit(GameplayModel.DIR_UP)
+
+	var warning = model.get_drift_warning()
+
+	_expect_equal(warning.direction, GameplayModel.DIR_UP, "childhood should still surface the dragging direction")
+	_expect_true(warning.intensity > 0.35, "six childhood misses should make the warning hard to ignore")
+	_expect_equal(model.game_over, false, "childhood should still be playable after six low-information misses")
+
+
+func _test_childhood_repeated_hits_eventually_game_over() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(0)
+
+	for _index in range(10):
+		model.apply_hit(GameplayModel.DIR_UP)
+
 	_expect_equal(model.game_over, true, "being dragged too far should cause game over")
+	_expect_equal(model.completed, true, "game over should stop the run")
+	_expect_equal(model.failure_direction, GameplayModel.DIR_UP, "game over should remember the dragging direction")
+
+
+func _test_excessive_drift_causes_game_over() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.ring_drift_offset = Vector2.UP * (GameplayModel.GAME_OVER_DRIFT - 5.0)
+
+	model.apply_hit(GameplayModel.DIR_UP)
+
+	_expect_equal(model.game_over, true, "later-life excessive drift should cause game over")
 	_expect_equal(model.completed, true, "game over should stop the run")
 	_expect_equal(model.failure_direction, GameplayModel.DIR_UP, "game over should remember the dragging direction")
 
 
 func _test_game_over_during_attack_update_does_not_double_remove() -> void:
 	var model = GameplayModel.new()
+	model.elapsed_time = GameplayModel.STAGE_DURATION * 2.0
 	model.set_stage_index(2)
 	model.ring_drift_offset = Vector2.LEFT * (GameplayModel.GAME_OVER_DRIFT - 5.0)
 	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.CORE_RADIUS + 1.0)
