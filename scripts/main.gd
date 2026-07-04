@@ -1,0 +1,299 @@
+extends Node2D
+
+const GameplayModel = preload("res://scripts/gameplay_model.gd")
+
+const CORE_COLOR := Color(0.88, 0.91, 0.88)
+const TEXT_COLOR := Color(0.92, 0.9, 0.84)
+const MUTED_TEXT := Color(0.62, 0.65, 0.61)
+const LANE_COLOR := Color(0.22, 0.25, 0.25, 0.62)
+const RING_COLOR := Color(0.55, 0.86, 0.94, 0.58)
+const TRUE_CENTER_COLOR := Color(0.75, 0.76, 0.70, 0.42)
+const DIRECTION_COLORS := {
+	GameplayModel.DIR_UP: Color(0.70, 0.78, 0.95),
+	GameplayModel.DIR_DOWN: Color(0.95, 0.72, 0.34),
+	GameplayModel.DIR_LEFT: Color(0.44, 0.84, 0.68),
+	GameplayModel.DIR_RIGHT: Color(1.0, 0.45, 0.36),
+}
+const DIRECTION_LABELS := {
+	GameplayModel.DIR_UP: "上 / 规训",
+	GameplayModel.DIR_DOWN: "下 / 责任",
+	GameplayModel.DIR_LEFT: "左 / 审慎",
+	GameplayModel.DIR_RIGHT: "右 / 冲动",
+}
+const EVENT_TEXT := {
+	"parry": "回应",
+	"perfect": "校准",
+	"hit": "偏移",
+	"whiff": "乱挥",
+	"locked": "失手",
+	"stunned": "硬直",
+	"centering": "归中",
+}
+
+var _font := ThemeDB.fallback_font
+var _model = GameplayModel.new()
+var _last_event_serial := 0
+var _feedback_text := ""
+var _feedback_color := Color.WHITE
+var _feedback_timer := 0.0
+var _shake_timer := 0.0
+var _time_scale := 1.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func _process(delta: float) -> void:
+	var centering := Input.is_action_pressed("center_self")
+	_model.tick(delta * _time_scale, centering)
+	_consume_model_event()
+	_feedback_timer = maxf(0.0, _feedback_timer - delta)
+	_shake_timer = maxf(0.0, _shake_timer - delta)
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R and _model.completed:
+		_model.reset()
+		_feedback_text = ""
+		return
+
+	if event.is_action_pressed("parry_up"):
+		_attempt_parry(GameplayModel.DIR_UP)
+	elif event.is_action_pressed("parry_down"):
+		_attempt_parry(GameplayModel.DIR_DOWN)
+	elif event.is_action_pressed("parry_left"):
+		_attempt_parry(GameplayModel.DIR_LEFT)
+	elif event.is_action_pressed("parry_right"):
+		_attempt_parry(GameplayModel.DIR_RIGHT)
+
+
+func _draw() -> void:
+	var viewport_size := get_viewport_rect().size
+	var center := viewport_size * 0.5
+	_draw_background(viewport_size, center)
+
+	if _model.completed:
+		_draw_ending(viewport_size, center)
+		return
+
+	var shake := _shake_offset()
+	var true_center := center + shake
+	_draw_lanes(true_center, viewport_size)
+	_draw_attacks(true_center)
+	_draw_ring(true_center)
+	_draw_core(true_center)
+	_draw_hud(viewport_size, true_center)
+
+
+func _attempt_parry(direction: String) -> void:
+	var result: Dictionary = _model.attempt_parry(direction)
+	_last_event_serial = _model.event_serial
+	_show_event(result)
+
+
+func _consume_model_event() -> void:
+	if _model.event_serial == _last_event_serial:
+		return
+
+	_last_event_serial = _model.event_serial
+	_show_event(_model.last_event)
+
+
+func _show_event(event: Dictionary) -> void:
+	var kind := String(event.get("kind", "none"))
+	if kind == "none" or kind == "centering":
+		return
+
+	_feedback_text = EVENT_TEXT.get(kind, kind)
+	var direction := String(event.get("direction", ""))
+	_feedback_color = DIRECTION_COLORS.get(direction, TEXT_COLOR)
+	_feedback_timer = 0.65
+	if kind == "hit":
+		_shake_timer = 0.22
+	elif kind == "perfect":
+		_feedback_timer = 0.9
+
+
+func _draw_background(size: Vector2, center: Vector2) -> void:
+	var stage_colors := [
+		Color(0.015, 0.017, 0.02),
+		Color(0.035, 0.042, 0.047),
+		Color(0.055, 0.052, 0.046),
+		Color(0.025, 0.026, 0.029),
+	]
+	draw_rect(Rect2(Vector2.ZERO, size), stage_colors[_model.stage_index], true)
+
+	var progress := _model.get_run_progress()
+	draw_circle(center, 620.0 + 80.0 * sin(progress * TAU), Color(0.08, 0.07, 0.06, 0.22))
+	if _model.stage_index == 0 or _model.stage_index == 3:
+		draw_circle(center, maxf(size.x, size.y) * 0.72, Color(0.0, 0.0, 0.0, 0.22))
+
+
+func _draw_lanes(center: Vector2, size: Vector2) -> void:
+	var lane_length := maxf(size.x, size.y)
+	for direction in GameplayModel.DIRECTIONS:
+		var vector: Vector2 = _model.direction_vector(direction)
+		var color: Color = DIRECTION_COLORS[direction]
+		draw_line(center + vector * 38.0, center + vector * lane_length, LANE_COLOR, 2.0)
+		draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, color.darkened(0.2))
+
+
+func _draw_attacks(center: Vector2) -> void:
+	for attack in _model.attacks:
+		var direction := String(attack["direction"])
+		var vector: Vector2 = _model.direction_vector(direction)
+		var position := center + vector * float(attack["distance"])
+		var color: Color = DIRECTION_COLORS[direction]
+		var radius := _attack_radius()
+		var blur_scale := 2.4 if _model.stage_index == 0 else 1.55
+		if _model.stage_index == 3:
+			blur_scale = 1.9
+
+		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10))
+		draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25))
+		draw_circle(position, radius, color)
+		draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28))
+
+
+func _draw_ring(center: Vector2) -> void:
+	var ring_center: Vector2 = center + _model.ring_drift_offset
+	if _model.ring_drift_offset.length() > 1.0:
+		draw_line(center, ring_center, Color(0.75, 0.76, 0.70, 0.30), 2.0)
+		draw_circle(center, 6.0, TRUE_CENTER_COLOR)
+
+	draw_arc(ring_center, GameplayModel.RING_RADIUS, 0.0, TAU, 160, Color(RING_COLOR.r, RING_COLOR.g, RING_COLOR.b, 0.16), _model.get_parry_width())
+	draw_arc(ring_center, GameplayModel.RING_RADIUS, 0.0, TAU, 160, RING_COLOR, 3.0)
+	draw_arc(ring_center, GameplayModel.RING_RADIUS - _model.get_parry_width() * 0.5, 0.0, TAU, 160, Color(0.48, 0.58, 0.58, 0.20), 1.0)
+	draw_arc(ring_center, GameplayModel.RING_RADIUS + _model.get_parry_width() * 0.5, 0.0, TAU, 160, Color(0.48, 0.58, 0.58, 0.20), 1.0)
+
+	if Input.is_action_pressed("center_self") and _model.self_meter > 0.0:
+		var spiral_radius := GameplayModel.RING_RADIUS + 26.0 * sin(Time.get_ticks_msec() / 160.0)
+		draw_arc(ring_center, spiral_radius, 0.0, TAU * 0.82, 96, Color(0.94, 0.9, 0.72, 0.55), 4.0)
+
+
+func _draw_core(center: Vector2) -> void:
+	var core_color := CORE_COLOR
+	if _model.hit_stun_timer > 0.0:
+		core_color = Color(1.0, 0.43, 0.38)
+	elif _model.invulnerable_timer > 0.0:
+		core_color = Color(0.96, 0.95, 0.72)
+
+	draw_circle(center, 34.0, Color(core_color.r, core_color.g, core_color.b, 0.24))
+	draw_circle(center, 24.0, core_color)
+	draw_circle(center, 8.0, Color(0.06, 0.065, 0.065))
+
+	if _feedback_timer > 0.0:
+		var alpha := clampf(_feedback_timer / 0.65, 0.0, 1.0)
+		_draw_centered_text(_feedback_text, center + Vector2(0.0, -58.0), 28, Color(_feedback_color.r, _feedback_color.g, _feedback_color.b, alpha))
+
+
+func _draw_hud(size: Vector2, center: Vector2) -> void:
+	var margin := 28.0
+	_draw_text("Biased", Vector2(margin, 42.0), 26, TEXT_COLOR)
+	_draw_text(_model.get_stage_name(), Vector2(margin, 78.0), 22, MUTED_TEXT)
+	_draw_progress_bar(Rect2(Vector2(margin, 96.0), Vector2(260.0, 8.0)), _model.get_run_progress(), Color(0.78, 0.72, 0.55))
+
+	if _model.current_voice != "":
+		_draw_centered_text(_model.current_voice, center + Vector2(0.0, -235.0), 28, TEXT_COLOR)
+
+	_draw_self_meter(Vector2(margin, size.y - 48.0))
+	_draw_parameter_panel(Vector2(size.x - 238.0, 42.0))
+
+	if _model.elapsed_time < 10.0:
+		_draw_centered_text("↑ ↓ ← → / WASD        Space", center + Vector2(0.0, 248.0), 18, MUTED_TEXT)
+
+
+func _draw_self_meter(origin: Vector2) -> void:
+	_draw_text("自我", origin + Vector2(0.0, -12.0), 16, MUTED_TEXT)
+	for index in range(int(GameplayModel.SELF_METER_MAX)):
+		var rect := Rect2(origin + Vector2(index * 28.0, 0.0), Vector2(20.0, 10.0))
+		var filled: bool = _model.self_meter >= float(index + 1)
+		draw_rect(rect, Color(0.82, 0.78, 0.55, 0.9) if filled else Color(0.26, 0.27, 0.25, 0.75), true)
+
+
+func _draw_parameter_panel(origin: Vector2) -> void:
+	var line := 0
+	for direction in GameplayModel.DIRECTIONS:
+		var y := origin.y + line * 34.0
+		var color: Color = DIRECTION_COLORS[direction]
+		_draw_text(DIRECTION_LABELS[direction], Vector2(origin.x, y), 15, MUTED_TEXT)
+		for level in range(4):
+			var rect := Rect2(Vector2(origin.x + 90.0 + level * 24.0, y - 11.0), Vector2(18.0, 9.0))
+			var filled := level <= int(_model.parameter_levels[direction])
+			draw_rect(rect, Color(color.r, color.g, color.b, 0.78) if filled else Color(0.24, 0.25, 0.25, 0.62), true)
+		line += 1
+
+
+func _draw_ending(size: Vector2, center: Vector2) -> void:
+	_draw_centered_text("这一生走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
+	_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
+	_draw_history_chart(Rect2(center + Vector2(-360.0, -150.0), Vector2(720.0, 210.0)))
+
+	var start := center + Vector2(-355.0, 104.0)
+	var line := 0
+	for direction in GameplayModel.DIRECTIONS:
+		var hits: int = _model.stats["hits"][direction]
+		var perfects: int = _model.stats["perfects"][direction]
+		var level: int = _model.parameter_levels[direction]
+		var text := "%s  命中 %d  校准 %d  最终 %d" % [DIRECTION_LABELS[direction], hits, perfects, level]
+		_draw_text(text, start + Vector2(0.0, line * 28.0), 18, DIRECTION_COLORS[direction])
+		line += 1
+
+	_draw_centered_text("R", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
+
+
+func _draw_history_chart(rect: Rect2) -> void:
+	draw_rect(rect, Color(0.10, 0.105, 0.10, 0.55), true)
+	draw_rect(rect, Color(0.42, 0.42, 0.37, 0.38), false, 1.0)
+	var row_height := rect.size.y / 4.0
+	for direction_index in range(GameplayModel.DIRECTIONS.size()):
+		var direction: String = GameplayModel.DIRECTIONS[direction_index]
+		var color: Color = DIRECTION_COLORS[direction]
+		var y_base := rect.position.y + row_height * (float(direction_index) + 0.72)
+		_draw_text(DIRECTION_LABELS[direction], Vector2(rect.position.x + 12.0, y_base - 8.0), 14, MUTED_TEXT)
+		var previous := Vector2.ZERO
+		var has_previous := false
+		for snapshot in _model.history:
+			var time := float(snapshot["time"])
+			var levels: Dictionary = snapshot["levels"]
+			var x := rect.position.x + 118.0 + (rect.size.x - 140.0) * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
+			var y := y_base - float(levels[direction]) * 9.0
+			var point := Vector2(x, y)
+			if has_previous:
+				draw_line(previous, point, color, 2.0)
+			previous = point
+			has_previous = true
+
+
+func _draw_progress_bar(rect: Rect2, progress: float, color: Color) -> void:
+	draw_rect(rect, Color(0.20, 0.21, 0.20, 0.9), true)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x * clampf(progress, 0.0, 1.0), rect.size.y)), color, true)
+
+
+func _attack_radius() -> float:
+	match _model.stage_index:
+		0:
+			return 35.0
+		1:
+			return 28.0
+		2:
+			return 22.0
+		_:
+			return 24.0
+
+
+func _shake_offset() -> Vector2:
+	if _shake_timer <= 0.0:
+		return Vector2.ZERO
+	var amount := 8.0 * (_shake_timer / 0.22)
+	return Vector2(sin(Time.get_ticks_msec() * 0.047), cos(Time.get_ticks_msec() * 0.039)) * amount
+
+
+func _draw_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
+	draw_string(_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, color)
+
+
+func _draw_centered_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
+	var size := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	draw_string(_font, position - Vector2(size.x * 0.5, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, color)

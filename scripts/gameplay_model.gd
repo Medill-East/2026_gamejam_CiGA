@@ -1,0 +1,353 @@
+extends RefCounted
+
+const DIR_UP := "up"
+const DIR_DOWN := "down"
+const DIR_LEFT := "left"
+const DIR_RIGHT := "right"
+const DIRECTIONS := [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT]
+const DIRECTION_VECTORS := {
+	DIR_UP: Vector2.UP,
+	DIR_DOWN: Vector2.DOWN,
+	DIR_LEFT: Vector2.LEFT,
+	DIR_RIGHT: Vector2.RIGHT,
+}
+
+const STAGE_NAMES := ["幼年", "少年", "青年", "老年"]
+const STAGE_DURATION := 60.0
+const TOTAL_DURATION := STAGE_DURATION * 4.0
+const STAGE_DIRECTIONS := [
+	[DIR_UP],
+	[DIR_UP, DIR_LEFT, DIR_RIGHT],
+	[DIR_UP, DIR_LEFT, DIR_RIGHT, DIR_DOWN],
+	[DIR_UP, DIR_LEFT, DIR_RIGHT, DIR_DOWN],
+]
+
+const CORE_RADIUS := 32.0
+const RING_RADIUS := 120.0
+const BASE_RING_WIDTH := 48.0
+const PERFECT_BAND := 14.0
+const SPAWN_DISTANCE := 520.0
+const BASE_ATTACK_SPEED := 185.0
+const WHIFF_LOCK_DURATION := 0.18
+const HIT_INVULNERABILITY := 0.65
+const DRIFT_PER_HIT := 28.0
+const DRIFT_REPAIR_ON_PERFECT := 18.0
+const MAX_DRIFT := 135.0
+const SELF_METER_MAX := 5.0
+const CENTER_COST_PER_SECOND := 1.2
+const CENTER_SPEED := 105.0
+
+const HIT_STUN_LEVELS := [0.10, 0.20, 0.35, 0.50]
+const CENTERING_MULTIPLIERS := [1.0, 0.8, 0.6, 0.4]
+const RING_WIDTH_MULTIPLIERS := [1.0, 0.85, 0.70, 0.55]
+const SPEED_MULTIPLIERS := [1.0, 1.15, 1.30, 1.50]
+
+const VOICES := {
+	DIR_UP: ["你应该...", "听话。", "要乖。", "规矩就是这样。"],
+	DIR_DOWN: ["照顾好。", "他们需要你。", "别放下。", "这是你的责任。"],
+	DIR_LEFT: ["再想想。", "等等。", "你确定吗？", "还是算了。"],
+	DIR_RIGHT: ["现在。", "快。", "别错过。", "证明自己。"],
+}
+
+var parameter_levels: Dictionary
+var stats: Dictionary
+var attacks: Array[Dictionary] = []
+var history: Array[Dictionary] = []
+
+var ring_drift_offset := Vector2.ZERO
+var self_meter := 0.0
+var whiff_lock_timer := 0.0
+var invulnerable_timer := 0.0
+var hit_stun_timer := 0.0
+var elapsed_time := 0.0
+var stage_index := 0
+var completed := false
+var current_voice := ""
+var last_event := {"kind": "none"}
+var event_serial := 0
+
+var _spawn_timer := 0.55
+var _spawn_count := 0
+var _next_attack_id := 1
+var _voice_indices: Dictionary
+var _history_timer := 0.0
+
+func _init() -> void:
+	reset()
+
+
+func reset() -> void:
+	parameter_levels = _direction_map(0)
+	stats = {
+		"hits": _direction_map(0),
+		"parries": _direction_map(0),
+		"perfects": _direction_map(0),
+		"whiffs": 0,
+	}
+	_voice_indices = _direction_map(0)
+	attacks.clear()
+	history.clear()
+	ring_drift_offset = Vector2.ZERO
+	self_meter = 0.0
+	whiff_lock_timer = 0.0
+	invulnerable_timer = 0.0
+	hit_stun_timer = 0.0
+	elapsed_time = 0.0
+	stage_index = 0
+	completed = false
+	current_voice = ""
+	last_event = {"kind": "none"}
+	event_serial = 0
+	_spawn_timer = 0.55
+	_spawn_count = 0
+	_next_attack_id = 1
+	_history_timer = 0.0
+	_record_history()
+
+
+func set_stage_index(value: int) -> void:
+	stage_index = clampi(value, 0, STAGE_NAMES.size() - 1)
+
+
+func tick(delta: float, center_pressed: bool = false) -> void:
+	if delta <= 0.0:
+		return
+
+	_update_timers(delta)
+
+	if center_pressed:
+		_apply_centering(delta)
+
+	if completed:
+		return
+
+	elapsed_time += delta
+	stage_index = min(int(elapsed_time / STAGE_DURATION), STAGE_NAMES.size() - 1)
+	if elapsed_time >= TOTAL_DURATION:
+		completed = true
+		attacks.clear()
+		_record_history()
+		return
+
+	_update_spawning(delta)
+	_update_attacks(delta)
+	_update_history(delta)
+
+
+func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE) -> Dictionary:
+	var attack := {
+		"id": _next_attack_id,
+		"direction": direction,
+		"distance": distance,
+		"voice": _next_voice(direction),
+	}
+	_next_attack_id += 1
+	attacks.append(attack)
+	current_voice = attack["voice"]
+	return attack
+
+
+func attempt_parry(direction: String) -> Dictionary:
+	if completed:
+		return _set_event({"kind": "complete"})
+	if whiff_lock_timer > 0.0:
+		return _set_event({"kind": "locked", "time": whiff_lock_timer})
+	if hit_stun_timer > 0.0:
+		return _set_event({"kind": "stunned", "time": hit_stun_timer})
+
+	var target_index := _find_parry_target(direction)
+	if target_index == -1:
+		whiff_lock_timer = WHIFF_LOCK_DURATION
+		stats["whiffs"] += 1
+		return _set_event({"kind": "whiff", "direction": direction})
+
+	var attack := attacks[target_index]
+	var accuracy := _ring_accuracy(attack)
+	var perfect := accuracy <= PERFECT_BAND
+	attacks.remove_at(target_index)
+
+	stats["parries"][direction] += 1
+	self_meter = minf(SELF_METER_MAX, self_meter + (2.0 if perfect else 1.0))
+
+	if perfect:
+		stats["perfects"][direction] += 1
+		_improve_parameter(direction)
+		return _set_event({"kind": "perfect", "direction": direction, "accuracy": accuracy})
+
+	return _set_event({"kind": "parry", "direction": direction, "accuracy": accuracy})
+
+
+func apply_hit(direction: String) -> Dictionary:
+	var weight := 2 if stage_index <= 1 else 1
+	parameter_levels[direction] = mini(3, parameter_levels[direction] + weight)
+	stats["hits"][direction] += 1
+
+	ring_drift_offset += DIRECTION_VECTORS[direction] * DRIFT_PER_HIT * weight
+	if ring_drift_offset.length() > MAX_DRIFT:
+		ring_drift_offset = ring_drift_offset.normalized() * MAX_DRIFT
+
+	hit_stun_timer = get_hit_stun_duration()
+	invulnerable_timer = HIT_INVULNERABILITY
+	return _set_event({"kind": "hit", "direction": direction, "weight": weight})
+
+
+func get_stage_name() -> String:
+	return STAGE_NAMES[stage_index]
+
+
+func get_allowed_directions() -> Array:
+	return STAGE_DIRECTIONS[stage_index]
+
+
+func get_hit_stun_duration() -> float:
+	return HIT_STUN_LEVELS[parameter_levels[DIR_UP]]
+
+
+func get_centering_multiplier() -> float:
+	return CENTERING_MULTIPLIERS[parameter_levels[DIR_DOWN]]
+
+
+func get_parry_width() -> float:
+	return BASE_RING_WIDTH * RING_WIDTH_MULTIPLIERS[parameter_levels[DIR_LEFT]]
+
+
+func get_attack_speed_multiplier() -> float:
+	return SPEED_MULTIPLIERS[parameter_levels[DIR_RIGHT]]
+
+
+func get_attack_speed() -> float:
+	return BASE_ATTACK_SPEED * get_attack_speed_multiplier()
+
+
+func get_stage_progress() -> float:
+	var local_time := fmod(elapsed_time, STAGE_DURATION)
+	if completed:
+		return 1.0
+	return clampf(local_time / STAGE_DURATION, 0.0, 1.0)
+
+
+func get_run_progress() -> float:
+	return clampf(elapsed_time / TOTAL_DURATION, 0.0, 1.0)
+
+
+func direction_vector(direction: String) -> Vector2:
+	return DIRECTION_VECTORS[direction]
+
+
+func _update_timers(delta: float) -> void:
+	whiff_lock_timer = maxf(0.0, whiff_lock_timer - delta)
+	invulnerable_timer = maxf(0.0, invulnerable_timer - delta)
+	hit_stun_timer = maxf(0.0, hit_stun_timer - delta)
+
+
+func _apply_centering(delta: float) -> void:
+	if self_meter <= 0.0 or ring_drift_offset.is_zero_approx():
+		return
+
+	var cost := CENTER_COST_PER_SECOND * delta
+	var step := CENTER_SPEED * get_centering_multiplier() * delta
+	self_meter = maxf(0.0, self_meter - cost)
+	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, step)
+	_set_event({"kind": "centering"})
+
+
+func _update_spawning(delta: float) -> void:
+	_spawn_timer -= delta
+	while _spawn_timer <= 0.0:
+		_spawn_next_attack()
+		_spawn_timer += _spawn_interval()
+
+
+func _spawn_next_attack() -> void:
+	var allowed := get_allowed_directions()
+	var sequence := [DIR_UP, DIR_LEFT, DIR_RIGHT, DIR_UP, DIR_DOWN, DIR_RIGHT, DIR_LEFT, DIR_UP]
+	var candidates: Array = []
+	for direction in sequence:
+		if allowed.has(direction):
+			candidates.append(direction)
+	var direction: String = candidates[_spawn_count % candidates.size()]
+	_spawn_count += 1
+	spawn_attack(direction)
+
+
+func _spawn_interval() -> float:
+	return maxf(0.78, 1.32 - float(stage_index) * 0.14)
+
+
+func _update_attacks(delta: float) -> void:
+	for index in range(attacks.size() - 1, -1, -1):
+		var attack := attacks[index]
+		attack["distance"] = float(attack["distance"]) - get_attack_speed() * delta
+		attacks[index] = attack
+
+		if float(attack["distance"]) <= CORE_RADIUS:
+			if invulnerable_timer <= 0.0:
+				apply_hit(attack["direction"])
+			attacks.remove_at(index)
+
+
+func _find_parry_target(direction: String) -> int:
+	var best_index := -1
+	var best_accuracy := INF
+	var active_limit := get_parry_width() * 0.5
+
+	for index in range(attacks.size()):
+		var attack := attacks[index]
+		if attack["direction"] != direction:
+			continue
+
+		var accuracy := _ring_accuracy(attack)
+		if accuracy <= active_limit and accuracy < best_accuracy:
+			best_accuracy = accuracy
+			best_index = index
+
+	return best_index
+
+
+func _ring_accuracy(attack: Dictionary) -> float:
+	var direction := String(attack["direction"])
+	var direction_vector_value: Vector2 = DIRECTION_VECTORS[direction]
+	var position: Vector2 = direction_vector_value * float(attack["distance"])
+	var distance_from_ring_center: float = position.distance_to(ring_drift_offset)
+	return absf(distance_from_ring_center - RING_RADIUS)
+
+
+func _improve_parameter(direction: String) -> void:
+	parameter_levels[direction] = maxi(0, parameter_levels[direction] - 1)
+	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, DRIFT_REPAIR_ON_PERFECT)
+
+
+func _next_voice(direction: String) -> String:
+	var voices: Array = VOICES[direction]
+	var index: int = _voice_indices[direction] % voices.size()
+	_voice_indices[direction] += 1
+	return voices[index]
+
+
+func _update_history(delta: float) -> void:
+	_history_timer -= delta
+	if _history_timer <= 0.0:
+		_history_timer = 1.0
+		_record_history()
+
+
+func _record_history() -> void:
+	history.append({
+		"time": elapsed_time,
+		"stage": stage_index,
+		"levels": parameter_levels.duplicate(),
+		"drift": ring_drift_offset,
+	})
+
+
+func _set_event(event: Dictionary) -> Dictionary:
+	last_event = event
+	event_serial += 1
+	return event
+
+
+func _direction_map(default_value) -> Dictionary:
+	var result := {}
+	for direction in DIRECTIONS:
+		result[direction] = default_value
+	return result
