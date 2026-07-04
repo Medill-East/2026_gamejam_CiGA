@@ -55,6 +55,7 @@ const HIT_STUN_LEVELS := [0.10, 0.20, 0.35, 0.50]
 const CENTERING_MULTIPLIERS := [1.0, 0.8, 0.6, 0.4]
 const RING_WIDTH_MULTIPLIERS := [1.0, 0.85, 0.70, 0.55]
 const SPEED_MULTIPLIERS := [1.0, 1.15, 1.30, 1.50]
+const STAGE_SPEED_MULTIPLIERS := [0.92, 1.08, 1.0, 0.78]
 
 const MUFFLED_VOICES := ["░░░", "▒▒▒", "≋≋≋", "⌁⌁⌁"]
 const VOICES_BY_STAGE := [
@@ -101,6 +102,7 @@ var completed := false
 var game_over := false
 var failure_direction := ""
 var current_voice := ""
+var centering_active := false
 var last_event := {"kind": "none"}
 var event_serial := 0
 
@@ -138,6 +140,7 @@ func reset() -> void:
 	game_over = false
 	failure_direction = ""
 	current_voice = ""
+	centering_active = false
 	last_event = {"kind": "none"}
 	event_serial = 0
 	_spawn_timer = 0.55
@@ -155,6 +158,7 @@ func tick(delta: float, center_pressed: bool = false) -> void:
 	if delta <= 0.0:
 		return
 
+	centering_active = false
 	_update_timers(delta)
 
 	if center_pressed:
@@ -197,6 +201,8 @@ func attempt_parry(direction: String) -> Dictionary:
 		return _set_event({"kind": "locked", "time": whiff_lock_timer})
 	if hit_stun_timer > 0.0:
 		return _set_event({"kind": "stunned", "time": hit_stun_timer})
+	if centering_active:
+		return _set_event({"kind": "centering"})
 
 	var target_index := _find_parry_target(direction)
 	if target_index == -1:
@@ -276,7 +282,11 @@ func get_attack_speed_multiplier() -> float:
 
 
 func get_attack_speed() -> float:
-	return BASE_ATTACK_SPEED * get_attack_speed_multiplier()
+	return BASE_ATTACK_SPEED * get_attack_speed_multiplier() * get_stage_attack_speed_multiplier()
+
+
+func get_stage_attack_speed_multiplier() -> float:
+	return STAGE_SPEED_MULTIPLIERS[stage_index]
 
 
 func get_stage_progress() -> float:
@@ -341,6 +351,7 @@ func _apply_centering(delta: float) -> void:
 	var step := CENTER_SPEED * get_centering_multiplier() * delta
 	self_meter = maxf(0.0, self_meter - cost)
 	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, step)
+	centering_active = true
 	_set_event({"kind": "centering"})
 
 

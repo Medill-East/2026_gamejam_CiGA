@@ -10,10 +10,10 @@ const RING_COLOR := Color(0.55, 0.86, 0.94, 0.58)
 const TRUE_CENTER_COLOR := Color(0.75, 0.76, 0.70, 0.42)
 const WARM_COLOR := Color(0.96, 0.88, 0.62)
 const DIRECTION_COLORS := {
-	GameplayModel.DIR_UP: Color(0.70, 0.78, 0.95),
-	GameplayModel.DIR_DOWN: Color(0.95, 0.72, 0.34),
-	GameplayModel.DIR_LEFT: Color(0.44, 0.84, 0.68),
-	GameplayModel.DIR_RIGHT: Color(1.0, 0.45, 0.36),
+	GameplayModel.DIR_UP: Color(0.64, 0.72, 0.90),
+	GameplayModel.DIR_DOWN: Color(0.46, 0.72, 0.55),
+	GameplayModel.DIR_LEFT: Color(0.70, 0.52, 0.92),
+	GameplayModel.DIR_RIGHT: Color(0.96, 0.56, 0.26),
 }
 const CONTROL_LABELS := {
 	GameplayModel.DIR_UP: "W / ↑",
@@ -231,7 +231,7 @@ func _draw_ring(center: Vector2) -> void:
 	draw_arc(ring_center, GameplayModel.RING_RADIUS - _model.get_parry_width() * 0.5, 0.0, TAU, 160, Color(0.48, 0.58, 0.58, 0.20), 1.0)
 	draw_arc(ring_center, GameplayModel.RING_RADIUS + _model.get_parry_width() * 0.5, 0.0, TAU, 160, Color(0.48, 0.58, 0.58, 0.20), 1.0)
 
-	if Input.is_action_pressed("center_self") and _model.self_meter > 0.0:
+	if _model.centering_active:
 		var spiral_radius := GameplayModel.RING_RADIUS + 26.0 * sin(Time.get_ticks_msec() / 160.0)
 		draw_arc(ring_center, spiral_radius, 0.0, TAU * 0.82, 96, Color(0.94, 0.9, 0.72, 0.55), 4.0)
 
@@ -325,6 +325,8 @@ func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_wa
 		alpha = 0.52
 	if is_warm:
 		alpha = 0.92
+	if _model.centering_active:
+		alpha *= 0.28
 	alpha *= lerpf(0.42, 1.0, approach)
 
 	var font_size := (20 if _model.stage_index == 0 else 22) + int(approach * 7.0)
@@ -391,6 +393,8 @@ func _draw_stage_foreground(size: Vector2, center: Vector2) -> void:
 		_draw_childhood_eyelids(size, center)
 	elif _model.stage_index == 3:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.12), true)
+	if _model.centering_active:
+		_draw_centering_veil(size, center)
 
 
 func _draw_childhood_eyelids(size: Vector2, center: Vector2) -> void:
@@ -406,6 +410,17 @@ func _draw_childhood_eyelids(size: Vector2, center: Vector2) -> void:
 		draw_rect(Rect2(Vector2(0.0, top_edge - offset), Vector2(size.x, 14.0)), Color(0.0, 0.0, 0.0, band_alpha), true)
 		draw_rect(Rect2(Vector2(0.0, bottom_edge + offset - 14.0), Vector2(size.x, 14.0)), Color(0.0, 0.0, 0.0, band_alpha), true)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.008, 0.10), true)
+
+
+func _draw_centering_veil(size: Vector2, center: Vector2) -> void:
+	var ring_center: Vector2 = center + _model.ring_drift_offset
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.025, 0.22), true)
+	draw_circle(center, maxf(size.x, size.y) * 0.74, Color(0.0, 0.0, 0.0, 0.18))
+	for index in range(5):
+		var radius := GameplayModel.RING_RADIUS + 28.0 + float(index) * 18.0
+		var start := Time.get_ticks_msec() / 760.0 + float(index) * 0.38
+		draw_arc(ring_center, radius, start, start + TAU * 0.42, 56, Color(0.92, 0.86, 0.62, 0.18), 2.0)
+	_draw_centered_text("归中", ring_center + Vector2(0.0, 76.0), 18, Color(0.92, 0.86, 0.62, 0.50))
 
 
 func _draw_history_chart(rect: Rect2) -> void:
@@ -483,12 +498,15 @@ func _play_attack_sound(attack: Dictionary, intensity: float) -> void:
 	var distance := float(attack["distance"])
 	var pitch_scale := _model.get_approach_pitch_scale(distance)
 	var volume := lerpf(0.07, 0.27, maxf(intensity, _model.get_approach_intensity(distance)))
+	if _model.centering_active:
+		volume *= 0.34
+		pitch_scale *= 0.82
 	if attack_kind == GameplayModel.ATTACK_WARM:
 		_play_tone(620.0 * pitch_scale, 0.18, volume * 0.82, "sine")
 		return
 
 	var frequency: float = DIRECTION_TONES[direction]
-	if _model.stage_index == 0:
+	if _model.stage_index == 0 or _model.stage_index == 3 or _model.centering_active:
 		_play_tone(frequency * 0.58 * pitch_scale, 0.20, volume, "muffled")
 	elif direction == GameplayModel.DIR_DOWN:
 		_play_tone(frequency * pitch_scale, 0.20, volume, "pulse")

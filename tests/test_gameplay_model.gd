@@ -16,6 +16,7 @@ func _run_tests() -> void:
 	_test_whiff_locks_input()
 	_test_hit_grants_invulnerability()
 	_test_centering_moves_ring_toward_true_center()
+	_test_centering_blocks_parry_input()
 	_test_perfect_parry_repairs_direction_level()
 	_test_accepting_warm_voice_repairs_drift()
 	_test_parrying_warm_voice_rejects_it()
@@ -24,6 +25,7 @@ func _run_tests() -> void:
 	_test_stage_changes_direction_voice_content()
 	_test_direction_symbols_are_semantic_not_raw_axes()
 	_test_approach_audio_gets_stronger_and_higher_near_core()
+	_test_old_age_attacks_feel_slower_than_youth()
 	_test_drift_warning_reports_dominant_direction()
 	_test_childhood_hits_warn_before_game_over()
 	_test_childhood_allows_longer_low_information_onboarding()
@@ -70,6 +72,19 @@ func _test_centering_moves_ring_toward_true_center() -> void:
 
 	_expect_true(model.ring_drift_offset.x < 80.0, "centering should reduce drift distance")
 	_expect_true(model.self_meter < 5.0, "centering should spend Self Meter")
+
+
+func _test_centering_blocks_parry_input() -> void:
+	var model = GameplayModel.new()
+	model.ring_drift_offset = Vector2(80.0, 0.0)
+	model.self_meter = 5.0
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.RING_RADIUS)
+
+	model.tick(0.05, true)
+	var result = model.attempt_parry(GameplayModel.DIR_RIGHT)
+
+	_expect_equal(result.kind, "centering", "centering should prevent parrying during the recalibration action")
+	_expect_equal(model.attacks.size(), 1, "centering parry input should not remove the incoming attack")
 
 
 func _test_perfect_parry_repairs_direction_level() -> void:
@@ -162,6 +177,16 @@ func _test_approach_audio_gets_stronger_and_higher_near_core() -> void:
 
 	_expect_true(model.get_approach_intensity(near_distance) > model.get_approach_intensity(far_distance), "approach audio should grow louder near the core")
 	_expect_true(model.get_approach_pitch_scale(near_distance) > model.get_approach_pitch_scale(far_distance), "approach audio should rise in pitch near the core")
+
+
+func _test_old_age_attacks_feel_slower_than_youth() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	var youth_speed := model.get_attack_speed()
+	model.set_stage_index(3)
+	var old_age_speed := model.get_attack_speed()
+
+	_expect_true(old_age_speed < youth_speed, "old age should make incoming attacks feel slower than youth")
 
 
 func _test_drift_warning_reports_dominant_direction() -> void:
