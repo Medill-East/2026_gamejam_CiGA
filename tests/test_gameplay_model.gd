@@ -13,12 +13,13 @@ func _initialize() -> void:
 
 func _run_tests() -> void:
 	_test_childhood_hit_has_anchoring_weight_and_drifts_ring()
-	_test_whiff_locks_input()
+	_test_whiff_locks_input_and_applies_stun()
 	_test_hit_grants_invulnerability()
 	_test_centering_moves_ring_toward_true_center()
 	_test_centering_blocks_parry_input()
 	_test_perfect_parry_repairs_direction_level()
 	_test_accepting_warm_voice_repairs_drift()
+	_test_warm_voice_uses_shifted_core_for_acceptance()
 	_test_parrying_warm_voice_rejects_it()
 	_test_objective_attack_timeline_records_spawns()
 	_test_childhood_voice_is_muffled()
@@ -32,6 +33,7 @@ func _run_tests() -> void:
 	_test_childhood_allows_longer_low_information_onboarding()
 	_test_childhood_repeated_hits_eventually_game_over()
 	_test_excessive_drift_causes_game_over()
+	_test_shifted_core_receives_hits_at_shifted_position()
 	_test_game_over_during_attack_update_does_not_double_remove()
 
 
@@ -46,13 +48,14 @@ func _test_childhood_hit_has_anchoring_weight_and_drifts_ring() -> void:
 	_expect_equal(model.stats.hits[GameplayModel.DIR_UP], 1, "hit stat should record Up hit")
 
 
-func _test_whiff_locks_input() -> void:
+func _test_whiff_locks_input_and_applies_stun() -> void:
 	var model = GameplayModel.new()
 
 	var result = model.attempt_parry(GameplayModel.DIR_LEFT)
 
 	_expect_equal(result.kind, "whiff", "wrong or early input without active target should whiff")
 	_expect_approx(model.whiff_lock_timer, GameplayModel.WHIFF_LOCK_DURATION, 0.001, "whiff should lock input")
+	_expect_approx(model.hit_stun_timer, GameplayModel.WHIFF_STUN_DURATION, 0.001, "whiff should create a readable hard punish")
 
 
 func _test_hit_grants_invulnerability() -> void:
@@ -114,6 +117,17 @@ func _test_accepting_warm_voice_repairs_drift() -> void:
 	_expect_true(model.self_meter > 1.0, "accepted warm voice should restore Self Meter")
 	_expect_equal(model.parameter_levels[GameplayModel.DIR_RIGHT], 1, "accepted warm voice should repair the strongest parameter")
 	_expect_equal(model.stats.warm_accepted, 1, "accepted warm stat should increment")
+
+
+func _test_warm_voice_uses_shifted_core_for_acceptance() -> void:
+	var model = GameplayModel.new()
+	model.ring_drift_offset = Vector2.RIGHT * 80.0
+	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
+
+	model.tick(0.01, false)
+
+	_expect_equal(model.last_event.kind, "warm", "warm voices should enter the shifted self/core, not the original center")
+	_expect_equal(model.attacks.size(), 0, "accepted warm voice should be removed at shifted core")
 
 
 func _test_parrying_warm_voice_rejects_it() -> void:
@@ -275,6 +289,19 @@ func _test_excessive_drift_causes_game_over() -> void:
 	_expect_equal(model.game_over, true, "later-life excessive drift should cause game over")
 	_expect_equal(model.completed, true, "game over should stop the run")
 	_expect_equal(model.failure_direction, GameplayModel.DIR_UP, "game over should remember the dragging direction")
+
+
+func _test_shifted_core_receives_hits_at_shifted_position() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.ring_drift_offset = Vector2.RIGHT * 80.0
+	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0)
+
+	model.tick(0.01, false)
+
+	_expect_equal(model.last_event.kind, "hit", "pressure attacks should hit the shifted self/core, not the original center")
+	_expect_equal(model.stats.hits[GameplayModel.DIR_RIGHT], 1, "shifted core hit should count as a Right hit")
+	_expect_equal(model.attacks.size(), 0, "attack should be removed after hitting shifted core")
 
 
 func _test_game_over_during_attack_update_does_not_double_remove() -> void:

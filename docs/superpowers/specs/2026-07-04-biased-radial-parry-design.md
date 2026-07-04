@@ -41,11 +41,11 @@ Input:
 
 Parry outcomes:
 
-- Whiff: pressing too early, pressing the wrong direction, or pressing outside the active window locks input for 0.18s. This prevents four-key sweeping and makes reckless reaction a real cost.
+- Whiff: pressing too early, pressing the wrong direction, or pressing outside the active window locks input for 0.18s and applies a short visible hard-stun. This prevents four-key sweeping and makes reckless reaction a real cost. Four-key sweep must never be an optimal strategy.
 - Normal parry: blocks the attack and grants Self Meter.
 - Perfect parry: blocks the attack, grants more Self Meter, and improves the global parameter linked to that direction.
 - Hit: applies hit stun and worsens the global parameter linked to that direction.
-- Rejected warm voice: if the player reflexively parries a rare warm non-attack voice, it disappears, costs Self Meter, and briefly locks input.
+- Rejected warm voice: if the player reflexively parries a rare warm non-attack voice, it disappears, costs Self Meter, briefly locks input, and applies the same short wrong-input hard-stun.
 
 After any hit, the player receives 0.65s of invulnerability. During invulnerability, incoming attacks can remain visible but cannot hit. This prevents stun chains and keeps the run readable.
 
@@ -68,7 +68,9 @@ Warm voices should look and sound softer than attacks and clearly avoid the host
 
 ## Bias Drift And Global Parameters
 
-Each direction first affects drift: when an attack hits, the player's self and parry ring are pulled together toward the source direction. If the player is hit from the left, the self drifts left; if hit from above, it drifts upward. The true center remains visible as a reference, but the player is no longer there. Future attacks from that side enter the player's shifted ring at distorted times, so the player's learned timing reference becomes biased.
+Each direction first affects drift: when an attack hits, the player's whole self is pulled toward the source direction. The visible core, parry ring, incoming-hit check, warm-voice acceptance check, and self-centering target must all use the same shifted self position. If the player is hit from the left, the self drifts left; if hit from above, it drifts upward. The true center remains visible as a reference, but the player is no longer there. Future attacks from that side enter the player's shifted ring and shifted core at distorted times, so the player's learned timing reference becomes biased.
+
+Implementation invariant: there must not be a hidden "screen-center core" after drift. Any model method that asks "is this attack on the ring?" or "has this attack reached the player?" must compute distance from the shifted self center, not from `Vector2.ZERO` or the screen center.
 
 Self-centering exists to repair this drift. Without drift, centering has no mechanical reason to exist.
 
@@ -117,8 +119,8 @@ The game is one continuous run, not four separate levels. Life stages change per
 
 1. Childhood
    - Only Up attacks appear.
-   - Vision should feel like closed eyes or half-open eyelids, not merely a black background.
-   - Attacks are huge, blurry light masses that become easier to place only as they approach the body.
+   - Vision is true near-darkness, not an eyelid slit, not a theatrical mask, and not merely a dark background behind normal UI. The player should feel that they cannot see yet.
+   - Attacks are huge, blurry directional light masses in the darkness. They become easier to place only as they approach the body.
    - Voices are mostly unintelligible sounds; visible text should be garbled marks rather than readable Chinese words.
    - The player learns that attacks can be sensed by direction and timing before they can be understood.
    - Because only Up exists, the player can follow the pressure without understanding it. This doubles as the tutorial and makes early discipline feel natural rather than explained.
@@ -182,16 +184,23 @@ Stable readability rules:
 - Apparent attack speed changes must be visually legible.
 - Current drift direction must be visible at a glance. The whole self should physically sit off-center, not only show a tiny status icon.
 - If drift is close to failure, a directional warning should appear near that side.
-- Pressure attacks and warm voices must have visibly different silhouettes: pressure is solid/hostile, warm is softer, hollow, and gold.
+- Pressure attacks and warm voices must have visibly different silhouettes: pressure is solid/hostile and red, warm is softer, hollow, and pink.
 
 Stage visual progression:
 
-- Childhood: closed-eye or half-lidded occlusion, huge blurred light blobs, minimal UI, unreadable glyphs.
+- Childhood: true near-darkness, huge blurred directional light blobs, minimal UI, unreadable glyphs. Do not draw eyelid-slit occlusion.
 - Adolescence: clearer edges, stronger color coding.
 - Youth/Midlife: crisp ring, clean timing feedback, strongest sense of agency.
 - Old Age: darkening vignette, softened edges, sounds more important again.
 
-Direction colors:
+Color semantics:
+
+- Pressure attacks that should be parried use one action color: red.
+- Warm voices that should be received use one action color: pink.
+- Direction colors are secondary UI/semantic accents only. They may be used for lane labels, history charts, or directional warning text, but they must not make attack bodies look like four unrelated object types.
+- The player must be able to identify "parry this" versus "receive this" by color and silhouette before reading text.
+
+Direction accent colors:
 
 - Up: cool blue-gray.
 - Down: muted green.
@@ -263,10 +272,11 @@ The MVP is successful if:
 - The player can feel that repeated hits pull the whole self off-center and change later reads.
 - Self-centering is readable and meaningful.
 - Warm voices make "parry everything" fail as a universal rule without feeling like a cheap trick.
-- Childhood should feel dark, blurred, and muffled; the words should not read like ordinary subtitles.
-- Childhood should feel like seeing through closed or half-open eyes, not only a dark background.
+- Childhood should feel truly dark, blurred, and muffled; the words should not read like ordinary subtitles.
+- Childhood should not look like an eyelid slit, narrow viewport, or normal scene hidden by a simple theatrical mask.
 - Childhood should warn and remain playable through several low-information misses before it can Game Over.
 - Voice/text fragments should appear from their direction of origin.
+- Pressure attacks must read as red. Warm voices must read as pink. Direction accent colors must not compete with this action-category language.
 - Each direction needs a distinct visual and audio identity, and its visible label should preserve social meaning rather than only saying "up/down/left/right".
 - If drift becomes extreme, the player receives a clear warning and then Game Over if they do not recover.
 - The life progression changes perception without breaking input clarity.

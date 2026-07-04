@@ -1,5 +1,7 @@
 # Biased Godot MVP Implementation Plan
 
+> **Superseded for current goal execution:** This was the original build-from-zero MVP plan. For the current repair/alignment goal, use `docs/superpowers/plans/2026-07-04-biased-goal-alignment-repair.md` as the controlling plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a playable Godot 4.x MVP of `Biased` following the current design spec: radial parry, bias drift, self-centering, four life stages, and end reveal.
@@ -187,6 +189,6 @@ Expected: implementation commit is created on `codex/biased-godot-mvp`.
 
 ## Self-Review
 
-- Spec coverage: core parry, four directions, whiff lock, hit i-frame, ring drift, self-centering, stage progression, Chinese fragments, no game over, and end reveal are covered.
+- Spec coverage at the time this plan was written: core parry, four directions, whiff lock, hit i-frame, ring drift, self-centering, stage progression, Chinese fragments, and end reveal were covered. This section is stale for the current goal because Game Over and stricter visual/action-category requirements were added later.
 - Known gap: Web export validation depends on installed export templates and will be handled after the local MVP starts.
 - Placeholder scan: no `TBD` or `TODO` entries are required to implement the MVP.
