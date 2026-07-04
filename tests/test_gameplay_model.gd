@@ -48,6 +48,11 @@ func _run_tests() -> void:
 	_test_life_signal_bins_dense_events()
 	_test_direction_summary_language_is_concrete()
 	_test_game_over_during_attack_update_does_not_double_remove()
+	_test_visible_feedback_collapses_perfect_into_blocked()
+	_test_attack_forms_are_semantic_not_round_orbs()
+	_test_left_thought_pressure_requires_a_short_hold()
+	_test_shifted_attack_offset_is_public_for_visuals()
+	_test_voice_asset_slots_exist_for_stage_direction_lines()
 
 
 func _test_childhood_hit_has_anchoring_weight_and_drifts_ring() -> void:
@@ -541,6 +546,75 @@ func _test_game_over_during_attack_update_does_not_double_remove() -> void:
 
 	_expect_equal(model.game_over, true, "attack update should be able to trigger game over")
 	_expect_equal(model.attacks.size(), 0, "game over should leave no active attacks")
+
+
+func _test_visible_feedback_collapses_perfect_into_blocked() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_visible_event_kind"), "model should expose visible two-state event mapping")
+	if not model.has_method("get_visible_event_kind"):
+		return
+
+	_expect_equal(model.call("get_visible_event_kind", "perfect"), "parry", "perfect should be hidden from player-visible feedback")
+	_expect_equal(model.call("get_visible_event_kind", "parry"), "parry", "normal parry should remain a blocked state")
+	_expect_equal(model.call("get_visible_event_kind", "burden"), "parry", "heavy responsibility progress should still read as blocked")
+	_expect_equal(model.call("get_visible_event_kind", "hit"), "miss", "hit should collapse into the not-blocked state")
+	_expect_equal(model.call("get_visible_event_kind", "whiff"), "miss", "whiff should collapse into the not-blocked state")
+
+
+func _test_attack_forms_are_semantic_not_round_orbs() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_attack_form"), "model should expose semantic attack forms for drawing")
+	if not model.has_method("get_attack_form"):
+		return
+
+	_expect_equal(model.call("get_attack_form", GameplayModel.DIR_UP), "rigid_gate", "Up/discipline should draw as a rigid press, not a generic orb")
+	_expect_equal(model.call("get_attack_form", GameplayModel.DIR_DOWN), "burden_weight", "Down/responsibility should draw as a heavy burden")
+	_expect_equal(model.call("get_attack_form", GameplayModel.DIR_LEFT), "thought_thread", "Left/thought should draw as a winding thread")
+	_expect_equal(model.call("get_attack_form", GameplayModel.DIR_RIGHT), "impulse_dart", "Right/impulse should draw as a fast dart")
+
+
+func _test_left_thought_pressure_requires_a_short_hold() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("process_hold_parry"), "model should support hold-parry for thought pressure")
+	if not model.has_method("process_hold_parry"):
+		return
+
+	model.set_stage_index(2)
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.RING_RADIUS)
+	var expected_hold_duration := 0.36
+	var first = model.call("process_hold_parry", GameplayModel.DIR_LEFT, expected_hold_duration * 0.45)
+	_expect_equal(first.kind, "holding", "first hold slice should wind down thought pressure without clearing it")
+	_expect_equal(model.attacks.size(), 1, "thought pressure should remain until the hold completes")
+
+	var second = model.call("process_hold_parry", GameplayModel.DIR_LEFT, expected_hold_duration * 0.65)
+	_expect_true(second.kind == "parry" or second.kind == "perfect", "completed hold should block the thought pressure")
+	_expect_equal(model.attacks.size(), 0, "completed hold should remove the thought pressure")
+
+
+func _test_shifted_attack_offset_is_public_for_visuals() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_attack_offset"), "visual layer should not reimplement shifted attack targeting")
+	if not model.has_method("get_attack_offset"):
+		return
+
+	model.ring_drift_offset = Vector2(80.0, -20.0)
+	var attack = model.spawn_attack(GameplayModel.DIR_DOWN, 90.0)
+	var offset: Vector2 = model.call("get_attack_offset", attack)
+	_expect_equal(offset, Vector2(80.0, 70.0), "attack offset should include the shifted self center plus direction distance")
+
+
+func _test_voice_asset_slots_exist_for_stage_direction_lines() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_voice_asset_path"), "model should declare replaceable voice asset slots")
+	if not model.has_method("get_voice_asset_path"):
+		return
+
+	for stage in range(GameplayModel.STAGE_NAMES.size()):
+		for direction in GameplayModel.DIRECTIONS:
+			var path: String = model.call("get_voice_asset_path", stage, direction)
+			_expect_true(path.begins_with("res://assets/voices/"), "voice assets should live under assets/voices")
+			_expect_true(path.ends_with(".wav"), "voice asset slots should be WAV files")
+			_expect_true(FileAccess.file_exists(path), "voice asset should exist: %s" % path)
 
 
 func _expect_equal(actual, expected, message: String) -> void:

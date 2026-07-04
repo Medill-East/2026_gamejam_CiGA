@@ -9,6 +9,7 @@ const MainScene := preload("res://scenes/Main.tscn")
 const GameplayModel := preload("res://scripts/gameplay_model.gd")
 
 const DARK_THRESHOLD := 0.12
+const AXIS_CONTRAST_THRESHOLD := 0.030
 # Spawn the sampled attack outside the parry-ring band so the ring's translucent
 # fill does not contaminate the color reading (RING_RADIUS 120 + 70).
 const ATTACK_DIST := 190.0
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	_main = MainScene.instantiate()
 	get_root().add_child(_main)
+	_main._suppress_audio = true
 	_main.set_process(false)          # we drive the model; stop Main from re-ticking
 
 
@@ -39,16 +41,18 @@ func _process(_delta: float) -> bool:
 		3: _grab_color("02_youth_pressure_color", 8.0, "pressure")
 		4: _state_warm()
 		5: _grab_color("03_warm_voice_color", 0.0, "warm")
-		6: _state_adolescent_vision()
-		7: _grab_local_vision("04_adolescent_local_vision")
-		8: _state_adult_vision()
-		9: _grab_local_vision("05_adult_local_vision")
-		10: _state_old_vision()
-		11: _grab_local_vision("06_old_age_local_vision")
-		12: _state_game_over_boundary()
-		13: _grab_boundary("07_game_over_boundary")
-		14: _state_ending_signal()
-		15: _grab_plain("08_life_signal_ending_dense")
+		6: _state_no_axis_empty()
+		7: _grab_no_axis("04_no_axis_empty")
+		8: _state_adolescent_vision()
+		9: _grab_local_vision("05_adolescent_local_vision")
+		10: _state_adult_vision()
+		11: _grab_local_vision("06_adult_local_vision")
+		12: _state_old_vision()
+		13: _grab_local_vision("07_old_age_local_vision")
+		14: _state_game_over_boundary()
+		15: _grab_boundary("08_game_over_boundary")
+		16: _state_ending_signal()
+		17: _grab_plain("09_life_signal_ending_dense")
 		_:
 			_finish()
 			return true
@@ -80,6 +84,14 @@ func _state_warm() -> void:
 	m.elapsed_time = 130.0
 	m.set_stage_index(2)
 	m.spawn_attack(GameplayModel.DIR_RIGHT, ATTACK_DIST, GameplayModel.ATTACK_WARM)
+	_main.queue_redraw()
+
+
+func _state_no_axis_empty() -> void:
+	var m = _main._model
+	m.reset()
+	m.elapsed_time = 130.0
+	m.set_stage_index(2)
 	_main.queue_redraw()
 
 
@@ -152,6 +164,7 @@ func _grab_dark(name: String) -> void:
 	else:
 		print("VISUAL_CHECK ", name, " avg_luminance=%.4f FAIL(not dark enough)" % lum)
 		_failures += 1
+	_assert_single_pressure_glow(img, name)
 
 
 func _grab_color(name: String, offset: float, kind: String) -> void:
@@ -186,6 +199,11 @@ func _grab_local_vision(name: String) -> void:
 		_failures += 1
 
 
+func _grab_no_axis(name: String) -> void:
+	var img := _capture(name)
+	_assert_no_axis_lines(img, name)
+
+
 func _grab_plain(name: String) -> void:
 	_capture(name)
 	var event_count: int = _main._model.event_timeline.size()
@@ -208,9 +226,85 @@ func _grab_boundary(name: String) -> void:
 
 
 func _capture(name: String) -> Image:
-	var img: Image = get_root().get_texture().get_image()
+	var texture := get_root().get_texture()
+	if texture == null:
+		print("VISUAL_CHECK ", name, " FAIL(no viewport texture; run this harness windowed, not --headless)")
+		_failures += 1
+		return Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	var img: Image = texture.get_image()
+	if img == null or img.get_width() <= 0 or img.get_height() <= 0:
+		print("VISUAL_CHECK ", name, " FAIL(empty viewport image; screenshot gate must not fake-pass)")
+		_failures += 1
+		return Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	img.save_png(_out_dir + name + ".png")
 	return img
+
+
+func _assert_single_pressure_glow(img: Image, name: String) -> void:
+	var components := _count_pressure_components(img)
+	if components <= 1:
+		print("VISUAL_CHECK ", name, " pressure_components=", components, " PASS(single glow)")
+	else:
+		print("VISUAL_CHECK ", name, " pressure_components=", components, " FAIL(stacked light balls)")
+		_failures += 1
+
+
+func _assert_no_axis_lines(img: Image, name: String) -> void:
+	var center := Vector2(img.get_width(), img.get_height()) * 0.5
+	var right := _avg_line_luminance(img, center + Vector2(52.0, 0.0), center + Vector2(104.0, 0.0), 10)
+	var right_off := _avg_line_luminance(img, center + Vector2(52.0, 17.0), center + Vector2(104.0, 17.0), 10)
+	var left := _avg_line_luminance(img, center + Vector2(-52.0, 0.0), center + Vector2(-104.0, 0.0), 10)
+	var left_off := _avg_line_luminance(img, center + Vector2(-52.0, 17.0), center + Vector2(-104.0, 17.0), 10)
+	var down := _avg_line_luminance(img, center + Vector2(0.0, 52.0), center + Vector2(0.0, 104.0), 10)
+	var down_off := _avg_line_luminance(img, center + Vector2(17.0, 52.0), center + Vector2(17.0, 104.0), 10)
+	var up := _avg_line_luminance(img, center + Vector2(0.0, -52.0), center + Vector2(0.0, -104.0), 10)
+	var up_off := _avg_line_luminance(img, center + Vector2(17.0, -52.0), center + Vector2(17.0, -104.0), 10)
+	var contrast := maxf(maxf(absf(right - right_off), absf(left - left_off)), maxf(absf(down - down_off), absf(up - up_off)))
+	if contrast < AXIS_CONTRAST_THRESHOLD:
+		print("VISUAL_CHECK ", name, " axis_contrast=%.4f PASS(no cross axes)" % contrast)
+	else:
+		print("VISUAL_CHECK ", name, " axis_contrast=%.4f FAIL(cross axes still visible)" % contrast)
+		_failures += 1
+
+
+func _count_pressure_components(img: Image) -> int:
+	var w := img.get_width()
+	var h := img.get_height()
+	var visited := {}
+	var components := 0
+	for y in range(0, h, 10):
+		for x in range(0, w, 10):
+			var key := "%d:%d" % [x, y]
+			if visited.has(key) or not _is_pressure_pixel(img.get_pixel(x, y)):
+				continue
+			components += 1
+			var stack: Array[Vector2i] = [Vector2i(x, y)]
+			visited[key] = true
+			while not stack.is_empty():
+				var current: Vector2i = stack.pop_back()
+				for neighbor in [Vector2i(current.x + 10, current.y), Vector2i(current.x - 10, current.y), Vector2i(current.x, current.y + 10), Vector2i(current.x, current.y - 10)]:
+					if neighbor.x < 0 or neighbor.x >= w or neighbor.y < 0 or neighbor.y >= h:
+						continue
+					var neighbor_key := "%d:%d" % [neighbor.x, neighbor.y]
+					if visited.has(neighbor_key) or not _is_pressure_pixel(img.get_pixel(neighbor.x, neighbor.y)):
+						continue
+					visited[neighbor_key] = true
+					stack.append(neighbor)
+	return components
+
+
+func _is_pressure_pixel(c: Color) -> bool:
+	return c.r > 0.20 and c.r > c.g * 1.45 and c.r > c.b * 1.45
+
+
+func _avg_line_luminance(img: Image, start: Vector2, end: Vector2, samples: int) -> float:
+	var total := 0.0
+	for index in range(samples):
+		var t := float(index) / float(maxi(1, samples - 1))
+		var p := start.lerp(end, t)
+		var c := img.get_pixel(clampi(int(p.x), 0, img.get_width() - 1), clampi(int(p.y), 0, img.get_height() - 1))
+		total += c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+	return total / float(samples)
 
 
 func _avg_luminance(img: Image) -> float:

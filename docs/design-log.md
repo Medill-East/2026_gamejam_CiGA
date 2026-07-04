@@ -26,33 +26,36 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
 
 - **Concept: LOCKED** — a radial parry game about the anchoring effect. See the frozen spec.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
-  (`tests/run_checks.sh`, `tests/capture_visuals.gd`, `tests/run_export_check.sh`, and
+  (`tests/run_checks.sh`, windowed `tests/capture_visuals.gd`, `tests/run_export_check.sh`, and
   `git diff --check` pass for this batch). Current work is committed on
   `codex/biased-godot-mvp`.
 - **Collaboration model:** the git repo is the API between Codex and Claude. **Codex** owns
   `scripts/`+`scenes/`. **Claude** owns `tests/` + review + the quality gate. **无涘** = director.
   Rule: **never hand off a red tree**; Claude is the verify-gate before "done" is trusted.
 - **Verification backbone:** `tests/run_checks.sh` (model + parse safety, does not trust exit code),
-  `tests/capture_visuals.gd` (pixel asserts: darkness / red / pink + evidence PNGs),
-  `tests/run_export_check.sh` (web export artifacts).
+  windowed `tests/capture_visuals.gd` (pixel asserts: darkness / single childhood glow / red /
+  pink / no empty-scene cross axes + evidence PNGs), `tests/run_export_check.sh` (web export
+  artifacts).
 - **Kept decisions:** Game Over **ON** (drift threshold; still routes into the ending reveal) ·
   Chinese voice lines · Web target, single-threaded export.
 
 ## Open threads (awaiting build / feel-check)
 
 - **Gradual continuous perception:** implemented as continuous clarity/darkness/vision-radius/audio
-  curves: childhood is near-black, youth opens up locally, old age darkens again. Direction unlocks
-  remain discrete.
+  curves: childhood is near-black with a single pressure glow, youth opens up locally, old age
+  darkens again. Direction unlocks remain discrete.
 - **Age-varying baselines:** implemented as subtle continuous multipliers for stun, centering,
   parry width, and perceived speed. Player hits still drive the four damaged parameters.
 - **"Down hit → two-press parry":** kept, but only when responsibility damage reaches level 2+.
   It returns a `burden` event first, then the second response clears the attack. Needs director
   playtest: meaningful "责任变沉", or confusing "I pressed but nothing happened"?
-- **Ending life-signal refinements:** direction attribution is now explicit: the page shows the
-  dominant shaping sentence plus four concrete direction pairs. High-density ending is binned and
-  covered by `08_life_signal_ending_dense.png`; still needs human readability review.
-- **Feel, not yet human-verified:** does drift feel "先烦", centering "后爽", 快慢刀 read right, and do
-  the medical/heartbeat sounds land. Needs 无涘's playtest on the current GREEN build.
+- **Ending life-signal refinements:** the page now reads as a monitor-like heart line, with no
+  scatter dots or data-panel frame. It keeps one dominant shaping sentence plus four short concrete
+  phrases. High-density ending is covered by `09_life_signal_ending_dense.png`; still needs human
+  readability review.
+- **Feel, not yet human-verified:** does drift feel "先烦", centering "后爽", 快慢刀 read right, do the
+  one-beep parry / flatline / local voice assets land, and does Left hold feel like "思虑" rather
+  than a bug. Needs 无涘's playtest on the current GREEN build.
 
 ---
 
@@ -152,6 +155,21 @@ near-boundary Game Over, and dense life-signal ending:
 `builds/visual_evidence/04_adolescent_local_vision.png`,
 `builds/visual_evidence/07_game_over_boundary.png`,
 `builds/visual_evidence/08_life_signal_ending_dense.png`.
+
+### 14. Codex de-abstraction batch — 2026-07-05
+Driven by 无涘's critique that the game still felt like a coordinate/rhythm UI with narrative labels:
+childhood blur looked like stacked light balls, parry audio had too many states, direction sounds
+were abstract, axes made the screen feel diagrammatic, and the ending still read like a chart.
+Changes: player-visible feedback collapses to **挡住 / 没挡住**, hidden perfect still repairs internally,
+Left/思虑 now requires a short hold, attack drawing uses four semantic forms (rigid gate / burden /
+thought thread / impulse dart), the empty scene no longer draws cross axes, childhood pressure is a
+single glow, local macOS `say` voice WAV slots were generated under `assets/voices/`, parry is a
+single monitor beep, Game Over is a sustained flatline, and the ending is a glow-only ECG line with
+concrete shaping phrases. Evidence screenshots:
+`builds/visual_evidence/01_childhood_darkness.png`,
+`builds/visual_evidence/04_no_axis_empty.png`,
+`builds/visual_evidence/06_adult_local_vision.png`,
+`builds/visual_evidence/09_life_signal_ending_dense.png`.
 
 ---
 

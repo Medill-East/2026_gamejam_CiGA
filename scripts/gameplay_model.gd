@@ -7,11 +7,21 @@ const DIR_RIGHT := "right"
 const DIRECTIONS := [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT]
 const ATTACK_PRESSURE := "pressure"
 const ATTACK_WARM := "warm"
+const ATTACK_FORM_RIGID_GATE := "rigid_gate"
+const ATTACK_FORM_BURDEN_WEIGHT := "burden_weight"
+const ATTACK_FORM_THOUGHT_THREAD := "thought_thread"
+const ATTACK_FORM_IMPULSE_DART := "impulse_dart"
 const DIRECTION_VECTORS := {
 	DIR_UP: Vector2.UP,
 	DIR_DOWN: Vector2.DOWN,
 	DIR_LEFT: Vector2.LEFT,
 	DIR_RIGHT: Vector2.RIGHT,
+}
+const ATTACK_FORMS := {
+	DIR_UP: ATTACK_FORM_RIGID_GATE,
+	DIR_DOWN: ATTACK_FORM_BURDEN_WEIGHT,
+	DIR_LEFT: ATTACK_FORM_THOUGHT_THREAD,
+	DIR_RIGHT: ATTACK_FORM_IMPULSE_DART,
 }
 const DIRECTION_SYMBOLS := {
 	DIR_UP: "规训 / 权威",
@@ -38,6 +48,7 @@ const SPAWN_DISTANCE := 520.0
 const BASE_ATTACK_SPEED := 185.0
 const WHIFF_LOCK_DURATION := 0.28
 const WHIFF_STUN_DURATION := 0.34
+const LEFT_HOLD_DURATION := 0.36
 const HIT_INVULNERABILITY := 0.65
 const DRIFT_PER_HIT := 28.0
 const DRIFT_REPAIR_ON_PERFECT := 18.0
@@ -97,6 +108,7 @@ const VOICES_BY_STAGE := [
 	},
 ]
 const WARM_VOICES := ["可以慢一点。", "我在。", "不用证明。", "先回来。"]
+const VOICE_ASSET_ROOT := "res://assets/voices/"
 
 var parameter_levels: Dictionary
 var stats: Dictionary
@@ -203,8 +215,11 @@ func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE, attack_ki
 		"distance": distance,
 		"kind": attack_kind,
 		"voice": _next_voice(direction, attack_kind),
+		"voice_asset": get_voice_asset_path(stage_index, direction) if attack_kind == ATTACK_PRESSURE else get_warm_voice_asset_path(),
 		"tempo": _next_tempo(attack_kind),
+		"form": get_attack_form(direction),
 		"guard": _parry_count_required(direction, attack_kind),
+		"hold_progress": 0.0,
 	}
 	_next_attack_id += 1
 	attacks.append(attack)
@@ -255,23 +270,41 @@ func attempt_parry(direction: String) -> Dictionary:
 		_record_signal_event("burden", direction, 0.20)
 		return _set_event({"kind": "burden", "direction": direction, "accuracy": accuracy})
 
-	attacks.remove_at(target_index)
-
-	stats["parries"][direction] += 1
-	self_meter = minf(SELF_METER_MAX, self_meter + (2.0 if perfect else 1.0))
-
-	if perfect:
-		stats["perfects"][direction] += 1
-		_improve_parameter(direction)
-		_record_signal_event("perfect", direction, 1.0)
-		return _set_event({"kind": "perfect", "direction": direction, "accuracy": accuracy})
-
-	_record_signal_event("parry", direction, 0.55)
-	return _set_event({"kind": "parry", "direction": direction, "accuracy": accuracy})
+	return _complete_pressure_parry(target_index, direction, accuracy, perfect)
 
 
 func is_parry_input_locked() -> bool:
-	return completed or whiff_lock_timer > 0.0 or hit_stun_timer > 0.0 or centering_active
+	return completed or game_over or whiff_lock_timer > 0.0 or hit_stun_timer > 0.0 or centering_active
+
+
+func process_hold_parry(direction: String, delta: float) -> Dictionary:
+	if completed:
+		return {"kind": "complete"}
+	if whiff_lock_timer > 0.0:
+		return {"kind": "locked", "time": whiff_lock_timer}
+	if hit_stun_timer > 0.0:
+		return {"kind": "stunned", "time": hit_stun_timer}
+	if centering_active:
+		return {"kind": "centering"}
+
+	var target_index := _find_parry_target(direction)
+	if target_index == -1:
+		_apply_wrong_input_punish()
+		stats["whiffs"] += 1
+		_record_signal_event("whiff", direction, -0.35)
+		return _set_event({"kind": "whiff", "direction": direction})
+
+	var attack := attacks[target_index]
+	if not _requires_hold(attack):
+		return attempt_parry(direction)
+
+	var accuracy := _ring_accuracy(attack)
+	attack["hold_progress"] = float(attack.get("hold_progress", 0.0)) + maxf(0.0, delta)
+	attacks[target_index] = attack
+	if float(attack["hold_progress"]) < LEFT_HOLD_DURATION:
+		return {"kind": "holding", "direction": direction, "progress": float(attack["hold_progress"]) / LEFT_HOLD_DURATION}
+
+	return _complete_pressure_parry(target_index, direction, accuracy, accuracy <= PERFECT_BAND)
 
 
 func apply_hit(direction: String) -> Dictionary:
@@ -421,6 +454,32 @@ func get_direction_symbol(direction: String) -> String:
 	return DIRECTION_SYMBOLS[direction]
 
 
+func get_attack_form(direction: String) -> String:
+	return ATTACK_FORMS[direction]
+
+
+func get_visible_event_kind(kind: String) -> String:
+	match kind:
+		"perfect", "parry", "burden", "warm":
+			return "parry"
+		"hit", "whiff", "locked", "stunned", "rejected", "game_over":
+			return "miss"
+		_:
+			return kind
+
+
+func get_attack_offset(attack: Dictionary) -> Vector2:
+	return _attack_position(attack)
+
+
+func get_voice_asset_path(stage: int, direction: String) -> String:
+	return "%sstage_%d_%s.wav" % [VOICE_ASSET_ROOT, clampi(stage, 0, STAGE_NAMES.size() - 1), direction]
+
+
+func get_warm_voice_asset_path() -> String:
+	return VOICE_ASSET_ROOT + "warm.wav"
+
+
 func get_approach_intensity(distance: float) -> float:
 	var normalized := 1.0 - ((distance - CORE_RADIUS) / (SPAWN_DISTANCE - CORE_RADIUS))
 	return clampf(normalized, 0.0, 1.0)
@@ -545,6 +604,8 @@ func _update_attacks(delta: float) -> void:
 	for index in range(attacks.size() - 1, -1, -1):
 		var attack := attacks[index]
 		attack["distance"] = float(attack["distance"]) - get_attack_speed() * get_attack_motion_scale(attack) * delta
+		if attack.has("hold_progress"):
+			attack["hold_progress"] = maxf(0.0, float(attack["hold_progress"]) - delta * 0.28)
 		attacks[index] = attack
 
 		if _attack_core_distance(attack) <= CORE_RADIUS:
@@ -591,6 +652,26 @@ func _attack_core_distance(attack: Dictionary) -> float:
 func _improve_parameter(direction: String) -> void:
 	parameter_levels[direction] = maxi(0, parameter_levels[direction] - 1)
 	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, DRIFT_REPAIR_ON_PERFECT)
+
+
+func _complete_pressure_parry(target_index: int, direction: String, accuracy: float, perfect: bool) -> Dictionary:
+	attacks.remove_at(target_index)
+
+	stats["parries"][direction] += 1
+	self_meter = minf(SELF_METER_MAX, self_meter + (2.0 if perfect else 1.0))
+
+	if perfect:
+		stats["perfects"][direction] += 1
+		_improve_parameter(direction)
+		_record_signal_event("perfect", direction, 1.0)
+		return _set_event({"kind": "perfect", "direction": direction, "accuracy": accuracy})
+
+	_record_signal_event("parry", direction, 0.55)
+	return _set_event({"kind": "parry", "direction": direction, "accuracy": accuracy})
+
+
+func _requires_hold(attack: Dictionary) -> bool:
+	return attack.get("kind", ATTACK_PRESSURE) == ATTACK_PRESSURE and attack.get("direction", "") == DIR_LEFT
 
 
 func _accept_warm_voice() -> void:
