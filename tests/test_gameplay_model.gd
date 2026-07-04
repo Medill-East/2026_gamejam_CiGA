@@ -108,7 +108,7 @@ func _test_accepting_warm_voice_repairs_drift() -> void:
 	model.ring_drift_offset = Vector2(80.0, 0.0)
 	model.self_meter = 1.0
 	model.parameter_levels[GameplayModel.DIR_RIGHT] = 2
-	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS + 1.0, GameplayModel.ATTACK_WARM)
+	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
 
 	model.tick(0.01, false)
 
@@ -309,7 +309,7 @@ func _test_game_over_during_attack_update_does_not_double_remove() -> void:
 	model.elapsed_time = GameplayModel.STAGE_DURATION * 2.0
 	model.set_stage_index(2)
 	model.ring_drift_offset = Vector2.LEFT * (GameplayModel.GAME_OVER_DRIFT - 5.0)
-	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.CORE_RADIUS + 1.0)
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.GAME_OVER_DRIFT - 5.0 + GameplayModel.CORE_RADIUS - 1.0)
 
 	model.tick(0.01, false)
 

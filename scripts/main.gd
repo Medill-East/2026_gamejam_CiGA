@@ -8,7 +8,9 @@ const MUTED_TEXT := Color(0.62, 0.65, 0.61)
 const LANE_COLOR := Color(0.22, 0.25, 0.25, 0.62)
 const RING_COLOR := Color(0.55, 0.86, 0.94, 0.58)
 const TRUE_CENTER_COLOR := Color(0.75, 0.76, 0.70, 0.42)
-const WARM_COLOR := Color(0.96, 0.88, 0.62)
+const PRESSURE_COLOR := Color(0.96, 0.12, 0.10)
+const WARM_COLOR := Color(1.0, 0.38, 0.74)
+const WARM_INNER_COLOR := Color(1.0, 0.78, 0.90)
 const DIRECTION_COLORS := {
 	GameplayModel.DIR_UP: Color(0.64, 0.72, 0.90),
 	GameplayModel.DIR_DOWN: Color(0.46, 0.72, 0.55),
@@ -143,7 +145,12 @@ func _show_event(event: Dictionary) -> void:
 
 	_feedback_text = EVENT_TEXT.get(kind, kind)
 	var direction := String(event.get("direction", ""))
-	_feedback_color = WARM_COLOR if kind == "warm" or kind == "rejected" else DIRECTION_COLORS.get(direction, TEXT_COLOR)
+	if kind == "warm":
+		_feedback_color = WARM_COLOR
+	elif kind == "hit" or kind == "whiff" or kind == "locked" or kind == "stunned" or kind == "rejected" or kind == "game_over":
+		_feedback_color = PRESSURE_COLOR
+	else:
+		_feedback_color = DIRECTION_COLORS.get(direction, TEXT_COLOR)
 	_feedback_timer = 0.65
 	_play_event_sound(kind, direction)
 	if kind == "hit":
@@ -199,7 +206,7 @@ func _draw_attacks(center: Vector2) -> void:
 		var vector: Vector2 = _model.direction_vector(direction)
 		var position := center + vector * float(attack["distance"])
 		var is_warm := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)) == GameplayModel.ATTACK_WARM
-		var color: Color = WARM_COLOR if is_warm else DIRECTION_COLORS[direction]
+		var color: Color = WARM_COLOR if is_warm else PRESSURE_COLOR
 		var radius := _attack_radius()
 		var blur_scale := 5.4 if _model.stage_index == 0 else 1.55
 		if _model.stage_index == 3:
@@ -208,7 +215,7 @@ func _draw_attacks(center: Vector2) -> void:
 		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10 if not is_warm else 0.18))
 		if is_warm:
 			draw_arc(position, radius * 1.75, 0.0, TAU, 56, Color(color.r, color.g, color.b, 0.72), 4.0)
-			draw_arc(position, radius * 0.92, 0.0, TAU, 40, Color(1.0, 0.97, 0.82, 0.75), 2.0)
+			draw_arc(position, radius * 0.92, 0.0, TAU, 40, Color(WARM_INNER_COLOR.r, WARM_INNER_COLOR.g, WARM_INNER_COLOR.b, 0.75), 2.0)
 			draw_circle(position, radius * 0.42, Color(color.r, color.g, color.b, 0.82))
 		elif _model.stage_index == 0:
 			draw_circle(position, radius * 2.8, Color(color.r, color.g, color.b, 0.18))
@@ -253,6 +260,9 @@ func _draw_core(center: Vector2) -> void:
 
 
 func _draw_hud(size: Vector2, center: Vector2) -> void:
+	if _model.stage_index == 0:
+		return
+
 	var margin := 28.0
 	_draw_text("Biased", Vector2(margin, 42.0), 26, TEXT_COLOR)
 	_draw_text(_model.get_stage_name(), Vector2(margin, 78.0), 22, MUTED_TEXT)
@@ -330,7 +340,7 @@ func _draw_objective_attack_timeline(rect: Rect2) -> void:
 		var kind := String(entry.get("kind", GameplayModel.ATTACK_PRESSURE))
 		var x := track_start + track_width * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
 		var y := mid_y + _objective_timeline_lane_offset(direction)
-		var color: Color = WARM_COLOR if kind == GameplayModel.ATTACK_WARM else DIRECTION_COLORS[direction]
+		var color: Color = WARM_COLOR if kind == GameplayModel.ATTACK_WARM else PRESSURE_COLOR
 		if kind == GameplayModel.ATTACK_WARM:
 			draw_arc(Vector2(x, y), 5.5, 0.0, TAU, 24, Color(color.r, color.g, color.b, 0.88), 2.0)
 		else:
@@ -382,9 +392,9 @@ func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_wa
 		return
 
 	if direction == GameplayModel.DIR_LEFT:
-		_draw_text(voice, anchor + Vector2(-120.0, 8.0), font_size, voice_color)
+		_draw_text(voice, anchor + Vector2(-120.0, 72.0), font_size, voice_color)
 	elif direction == GameplayModel.DIR_RIGHT:
-		_draw_text(voice, anchor + Vector2(-8.0, 8.0), font_size, voice_color)
+		_draw_text(voice, anchor + Vector2(-8.0, 72.0), font_size, voice_color)
 	else:
 		_draw_centered_text(voice, anchor, font_size, voice_color)
 
@@ -428,26 +438,26 @@ func _stage_direction_label(direction: String) -> String:
 
 func _draw_stage_foreground(size: Vector2, center: Vector2) -> void:
 	if _model.stage_index == 0:
-		_draw_childhood_eyelids(size, center)
+		_draw_childhood_darkness(size, center)
 	elif _model.stage_index == 3:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.12), true)
 	if _model.centering_active:
 		_draw_centering_veil(size, center)
 
 
-func _draw_childhood_eyelids(size: Vector2, center: Vector2) -> void:
-	var pulse := sin(Time.get_ticks_msec() / 520.0)
-	var slit_half_height := size.y * (0.105 + pulse * 0.012)
-	var top_edge := center.y - slit_half_height
-	var bottom_edge := center.y + slit_half_height
-	draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, top_edge)), Color(0.0, 0.0, 0.0, 0.82), true)
-	draw_rect(Rect2(Vector2(0.0, bottom_edge), Vector2(size.x, size.y - bottom_edge)), Color(0.0, 0.0, 0.0, 0.82), true)
-	for band in range(7):
-		var band_alpha := 0.08 + float(band) * 0.025
-		var offset := float(band) * 11.0
-		draw_rect(Rect2(Vector2(0.0, top_edge - offset), Vector2(size.x, 14.0)), Color(0.0, 0.0, 0.0, band_alpha), true)
-		draw_rect(Rect2(Vector2(0.0, bottom_edge + offset - 14.0), Vector2(size.x, 14.0)), Color(0.0, 0.0, 0.0, band_alpha), true)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.008, 0.10), true)
+func _draw_childhood_darkness(size: Vector2, center: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.86), true)
+	for attack in _model.attacks:
+		var direction := String(attack["direction"])
+		var vector: Vector2 = _model.direction_vector(direction)
+		var approach := _model.get_approach_intensity(float(attack["distance"]))
+		var is_warm := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)) == GameplayModel.ATTACK_WARM
+		var color := WARM_COLOR if is_warm else PRESSURE_COLOR
+		var glow_center := center + vector * (220.0 - approach * 80.0)
+		var glow_radius := lerpf(260.0, 130.0, approach)
+		var glow_alpha := lerpf(0.035, 0.18, approach)
+		draw_circle(glow_center, glow_radius, Color(color.r, color.g, color.b, glow_alpha))
+	draw_circle(center + _model.ring_drift_offset, 46.0, Color(CORE_COLOR.r, CORE_COLOR.g, CORE_COLOR.b, 0.10))
 
 
 func _draw_centering_veil(size: Vector2, center: Vector2) -> void:

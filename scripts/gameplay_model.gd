@@ -37,6 +37,7 @@ const PERFECT_BAND := 14.0
 const SPAWN_DISTANCE := 520.0
 const BASE_ATTACK_SPEED := 185.0
 const WHIFF_LOCK_DURATION := 0.18
+const WHIFF_STUN_DURATION := 0.24
 const HIT_INVULNERABILITY := 0.65
 const DRIFT_PER_HIT := 28.0
 const DRIFT_REPAIR_ON_PERFECT := 18.0
@@ -215,7 +216,7 @@ func attempt_parry(direction: String) -> Dictionary:
 
 	var target_index := _find_parry_target(direction)
 	if target_index == -1:
-		whiff_lock_timer = WHIFF_LOCK_DURATION
+		_apply_wrong_input_punish()
 		stats["whiffs"] += 1
 		return _set_event({"kind": "whiff", "direction": direction})
 
@@ -224,7 +225,7 @@ func attempt_parry(direction: String) -> Dictionary:
 		attacks.remove_at(target_index)
 		self_meter = maxf(0.0, self_meter - 1.0)
 		stats["warm_rejected"] += 1
-		whiff_lock_timer = WHIFF_LOCK_DURATION
+		_apply_wrong_input_punish()
 		return _set_event({"kind": "rejected", "direction": direction})
 
 	var accuracy := _ring_accuracy(attack)
@@ -364,6 +365,11 @@ func _apply_centering(delta: float) -> void:
 	_set_event({"kind": "centering"})
 
 
+func _apply_wrong_input_punish() -> void:
+	whiff_lock_timer = WHIFF_LOCK_DURATION
+	hit_stun_timer = maxf(hit_stun_timer, WHIFF_STUN_DURATION)
+
+
 func _update_spawning(delta: float) -> void:
 	_spawn_timer -= delta
 	while _spawn_timer <= 0.0:
@@ -394,7 +400,7 @@ func _update_attacks(delta: float) -> void:
 		attack["distance"] = float(attack["distance"]) - get_attack_speed() * delta
 		attacks[index] = attack
 
-		if float(attack["distance"]) <= CORE_RADIUS:
+		if _attack_core_distance(attack) <= CORE_RADIUS:
 			if attack.get("kind", ATTACK_PRESSURE) == ATTACK_WARM:
 				_accept_warm_voice()
 			elif invulnerable_timer <= 0.0:
@@ -423,11 +429,16 @@ func _find_parry_target(direction: String) -> int:
 
 
 func _ring_accuracy(attack: Dictionary) -> float:
+	return absf(_attack_core_distance(attack) - RING_RADIUS)
+
+
+func _attack_position(attack: Dictionary) -> Vector2:
 	var direction := String(attack["direction"])
-	var direction_vector_value: Vector2 = DIRECTION_VECTORS[direction]
-	var position: Vector2 = direction_vector_value * float(attack["distance"])
-	var distance_from_ring_center: float = position.distance_to(ring_drift_offset)
-	return absf(distance_from_ring_center - RING_RADIUS)
+	return DIRECTION_VECTORS[direction] * float(attack["distance"])
+
+
+func _attack_core_distance(attack: Dictionary) -> float:
+	return _attack_position(attack).distance_to(ring_drift_offset)
 
 
 func _improve_parameter(direction: String) -> void:
