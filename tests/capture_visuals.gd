@@ -39,6 +39,8 @@ func _process(_delta: float) -> bool:
 		3: _grab_color("02_youth_pressure_color", 8.0, "pressure")
 		4: _state_warm()
 		5: _grab_color("03_warm_voice_color", 0.0, "warm")
+		6: _state_ending_signal()
+		7: _grab_plain("04_life_signal_ending")
 		_:
 			_finish()
 			return true
@@ -73,6 +75,22 @@ func _state_warm() -> void:
 	_main.queue_redraw()
 
 
+func _state_ending_signal() -> void:
+	var m = _main._model
+	m.reset()
+	m.completed = true
+	m.stage_index = 3
+	m.elapsed_time = GameplayModel.TOTAL_DURATION
+	m.event_timeline.clear()
+	m.event_timeline.append({"time": 18.0, "stage": 0, "kind": "hit", "direction": GameplayModel.DIR_UP, "signal": -0.85, "drift": Vector2.UP * 28.0})
+	m.event_timeline.append({"time": 44.0, "stage": 0, "kind": "perfect", "direction": GameplayModel.DIR_UP, "signal": 1.0, "drift": Vector2.UP * 10.0})
+	m.event_timeline.append({"time": 92.0, "stage": 1, "kind": "whiff", "direction": GameplayModel.DIR_LEFT, "signal": -0.35, "drift": Vector2.LEFT * 40.0})
+	m.event_timeline.append({"time": 126.0, "stage": 2, "kind": "parry", "direction": GameplayModel.DIR_RIGHT, "signal": 0.55, "drift": Vector2.RIGHT * 18.0})
+	m.event_timeline.append({"time": 168.0, "stage": 2, "kind": "warm", "direction": "", "signal": 0.65, "drift": Vector2.ZERO})
+	m.event_timeline.append({"time": 212.0, "stage": 3, "kind": "hit", "direction": GameplayModel.DIR_DOWN, "signal": -0.85, "drift": Vector2.DOWN * 60.0})
+	_main.queue_redraw()
+
+
 func _grab_dark(name: String) -> void:
 	var img := _capture(name)
 	var lum := _avg_luminance(img)
@@ -100,6 +118,16 @@ func _grab_color(name: String, offset: float, kind: String) -> void:
 		print("VISUAL_CHECK ", name, " ", rgb, " PASS(", kind, ")")
 	else:
 		print("VISUAL_CHECK ", name, " ", rgb, " FAIL(not ", kind, " yet)")
+		_failures += 1
+
+
+func _grab_plain(name: String) -> void:
+	_capture(name)
+	var event_count: int = _main._model.event_timeline.size()
+	if event_count > 0:
+		print("VISUAL_CHECK ", name, " saved for human review events=", event_count)
+	else:
+		print("VISUAL_CHECK ", name, " FAIL(no signal events)")
 		_failures += 1
 
 

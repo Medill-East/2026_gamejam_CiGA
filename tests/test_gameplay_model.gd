@@ -28,12 +28,19 @@ func _run_tests() -> void:
 	_test_direction_symbols_are_semantic_not_raw_axes()
 	_test_approach_audio_gets_stronger_and_higher_near_core()
 	_test_old_age_attacks_feel_slower_than_youth()
+	_test_age_clarity_rises_then_falls()
+	_test_age_baselines_do_not_jump_at_stage_boundary()
+	_test_spawn_intervals_are_not_constant()
+	_test_attack_motion_has_fast_slow_tempo()
+	_test_down_pressure_gets_heavier_when_responsibility_is_damaged()
 	_test_drift_warning_reports_dominant_direction()
 	_test_childhood_hits_warn_before_game_over()
 	_test_childhood_allows_longer_low_information_onboarding()
 	_test_childhood_repeated_hits_eventually_game_over()
 	_test_excessive_drift_causes_game_over()
 	_test_shifted_core_receives_hits_at_shifted_position()
+	_test_shifted_track_moves_with_whole_self()
+	_test_event_timeline_records_life_signal_events()
 	_test_game_over_during_attack_update_does_not_double_remove()
 
 
@@ -108,7 +115,7 @@ func _test_accepting_warm_voice_repairs_drift() -> void:
 	model.ring_drift_offset = Vector2(80.0, 0.0)
 	model.self_meter = 1.0
 	model.parameter_levels[GameplayModel.DIR_RIGHT] = 2
-	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
 
 	model.tick(0.01, false)
 
@@ -122,7 +129,7 @@ func _test_accepting_warm_voice_repairs_drift() -> void:
 func _test_warm_voice_uses_shifted_core_for_acceptance() -> void:
 	var model = GameplayModel.new()
 	model.ring_drift_offset = Vector2.RIGHT * 80.0
-	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS - 1.0, GameplayModel.ATTACK_WARM)
 
 	model.tick(0.01, false)
 
@@ -223,6 +230,83 @@ func _test_old_age_attacks_feel_slower_than_youth() -> void:
 	_expect_true(old_age_speed < youth_speed, "old age should make incoming attacks feel slower than youth")
 
 
+func _test_age_clarity_rises_then_falls() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_age_clarity"), "model should expose continuous age clarity")
+	if not model.has_method("get_age_clarity"):
+		return
+
+	model.elapsed_time = 0.0
+	var infant_clarity: float = model.call("get_age_clarity")
+	model.elapsed_time = GameplayModel.STAGE_DURATION * 2.0
+	var youth_clarity: float = model.call("get_age_clarity")
+	model.elapsed_time = GameplayModel.TOTAL_DURATION - 1.0
+	var old_clarity: float = model.call("get_age_clarity")
+
+	_expect_true(infant_clarity < youth_clarity, "clarity should rise from infancy into youth")
+	_expect_true(old_clarity < youth_clarity, "clarity should fall again in old age")
+
+
+func _test_age_baselines_do_not_jump_at_stage_boundary() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_age_parry_width_multiplier"), "model should expose continuous age baselines")
+	if not model.has_method("get_age_parry_width_multiplier"):
+		return
+
+	model.elapsed_time = GameplayModel.STAGE_DURATION - 0.1
+	var before_boundary: float = model.call("get_age_parry_width_multiplier")
+	model.elapsed_time = GameplayModel.STAGE_DURATION + 0.1
+	var after_boundary: float = model.call("get_age_parry_width_multiplier")
+
+	_expect_true(absf(before_boundary - after_boundary) < 0.08, "age baseline should blend smoothly across life-stage boundaries")
+
+
+func _test_spawn_intervals_are_not_constant() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.set("_spawn_count", 0)
+	var first_interval: float = model.call("_spawn_interval")
+	model.set("_spawn_count", 1)
+	var second_interval: float = model.call("_spawn_interval")
+
+	_expect_true(absf(first_interval - second_interval) > 0.01, "spawn intervals should vary so timing is not fully linear")
+
+
+func _test_attack_motion_has_fast_slow_tempo() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.has_method("get_attack_motion_scale"), "model should expose attack motion scale for fast/slow tempo")
+	if not model.has_method("get_attack_motion_scale"):
+		return
+
+	var attack = model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.SPAWN_DISTANCE)
+	_expect_true(attack.has("tempo"), "spawned attacks should carry a tempo profile")
+	if not attack.has("tempo"):
+		return
+
+	attack["tempo"] = "slow_fast"
+	attack["distance"] = GameplayModel.SPAWN_DISTANCE
+	var far_scale: float = model.call("get_attack_motion_scale", attack)
+	attack["distance"] = GameplayModel.CORE_RADIUS + 8.0
+	var near_scale: float = model.call("get_attack_motion_scale", attack)
+
+	_expect_true(near_scale > far_scale + 0.2, "slow-fast attacks should speed up near the core")
+
+
+func _test_down_pressure_gets_heavier_when_responsibility_is_damaged() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.parameter_levels[GameplayModel.DIR_DOWN] = 2
+	model.spawn_attack(GameplayModel.DIR_DOWN, GameplayModel.RING_RADIUS)
+
+	var first_result = model.attempt_parry(GameplayModel.DIR_DOWN)
+	_expect_equal(first_result.kind, "burden", "damaged responsibility should make Down pressure require an extra response")
+	_expect_equal(model.attacks.size(), 1, "first response should weaken but not remove a heavy responsibility attack")
+
+	var second_result = model.attempt_parry(GameplayModel.DIR_DOWN)
+	_expect_true(second_result.kind == "parry" or second_result.kind == "perfect", "second response should finally block the heavy responsibility attack")
+	_expect_equal(model.attacks.size(), 0, "second response should remove the heavy responsibility attack")
+
+
 func _test_drift_warning_reports_dominant_direction() -> void:
 	var model = GameplayModel.new()
 	model.set_stage_index(2)
@@ -295,7 +379,7 @@ func _test_shifted_core_receives_hits_at_shifted_position() -> void:
 	var model = GameplayModel.new()
 	model.set_stage_index(2)
 	model.ring_drift_offset = Vector2.RIGHT * 80.0
-	model.spawn_attack(GameplayModel.DIR_RIGHT, 80.0 + GameplayModel.CORE_RADIUS - 1.0)
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS - 1.0)
 
 	model.tick(0.01, false)
 
@@ -304,12 +388,46 @@ func _test_shifted_core_receives_hits_at_shifted_position() -> void:
 	_expect_equal(model.attacks.size(), 0, "attack should be removed after hitting shifted core")
 
 
+func _test_shifted_track_moves_with_whole_self() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.ring_drift_offset = Vector2.UP * 80.0
+	model.spawn_attack(GameplayModel.DIR_RIGHT, GameplayModel.CORE_RADIUS - 1.0)
+
+	model.tick(0.01, false)
+
+	_expect_equal(model.last_event.kind, "hit", "side attacks should travel on the shifted self's track, not the original center line")
+	_expect_equal(model.stats.hits[GameplayModel.DIR_RIGHT], 1, "shifted track hit should count by incoming direction")
+
+
+func _test_event_timeline_records_life_signal_events() -> void:
+	var model = GameplayModel.new()
+	_expect_true(model.get("event_timeline") is Array, "model should expose event timeline for the life-signal ending")
+	if not model.get("event_timeline") is Array:
+		return
+
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.RING_RADIUS)
+	model.attempt_parry(GameplayModel.DIR_LEFT)
+	var timeline: Array = model.get("event_timeline")
+
+	_expect_true(timeline.size() > 0, "parry should add a life-signal event")
+	if timeline.is_empty():
+		return
+	_expect_equal(timeline[-1].kind, "perfect", "perfect parry should record a positive signal event")
+	_expect_true(float(timeline[-1].signal) > 0.0, "perfect parry signal should rise above the baseline")
+
+	model.apply_hit(GameplayModel.DIR_RIGHT)
+	timeline = model.get("event_timeline")
+	_expect_equal(timeline[-1].kind, "hit", "hit should record a negative signal event")
+	_expect_true(float(timeline[-1].signal) < 0.0, "hit signal should fall below the baseline")
+
+
 func _test_game_over_during_attack_update_does_not_double_remove() -> void:
 	var model = GameplayModel.new()
 	model.elapsed_time = GameplayModel.STAGE_DURATION * 2.0
 	model.set_stage_index(2)
 	model.ring_drift_offset = Vector2.LEFT * (GameplayModel.GAME_OVER_DRIFT - 5.0)
-	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.GAME_OVER_DRIFT - 5.0 + GameplayModel.CORE_RADIUS - 1.0)
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.CORE_RADIUS - 1.0)
 
 	model.tick(0.01, false)
 

@@ -1,0 +1,149 @@
+# Biased — Design & Decision Log
+
+**Purpose.** The single distilled record of how this game's direction evolved and every round of
+feedback that drove it — so decisions don't get silently reversed and any collaborator (无涘 / Codex /
+Claude) can see *why*, not just *what*. This is the spine; the raw material lives in the linked
+artifacts at the bottom.
+
+**Maintenance protocol.**
+- `Where we are now` + `Open threads` are the current snapshot. Update them in place so they always
+  describe the real present state.
+- `Trajectory` is append-only. Add a new numbered entry for each directional or deliverable batch;
+  do not rewrite older entries.
+- Decision reversals must leave a trace: add a new timeline entry explaining what flipped and why,
+  then update the top snapshot.
+- `Tree state` can only say GREEN after the four gates have actually been run:
+  `tests/run_checks.sh`, `tests/capture_visuals.gd`, `tests/run_export_check.sh`, `git diff --check`.
+  If red, record the failing gate and symptom.
+- Final green confirmation belongs to Claude. Codex may write `Codex self-test PASS, pending
+  Claude verification`; only after the gate review should this say `Claude-verified`.
+
+Keep entries distilled (what changed · who drove it · why · outcome), not transcripts or diffs.
+
+---
+
+## Where we are now (living handoff state)
+
+- **Concept: LOCKED** — a radial parry game about the anchoring effect. See the frozen spec.
+- **Tree state (2026-07-05):** **GREEN — Claude-verified** (ran all four gates: `run_checks.sh`,
+  `capture_visuals.gd` incl. red/pink pixel asserts + darkness, `run_export_check.sh`,
+  `git diff --check`). The old `signal` keyword parse error in `main.gd` is fixed. Uncommitted.
+- **Collaboration model:** the git repo is the API between Codex and Claude. **Codex** owns
+  `scripts/`+`scenes/`. **Claude** owns `tests/` + review + the quality gate. **无涘** = director.
+  Rule: **never hand off a red tree**; Claude is the verify-gate before "done" is trusted.
+- **Verification backbone:** `tests/run_checks.sh` (model + parse safety, does not trust exit code),
+  `tests/capture_visuals.gd` (pixel asserts: darkness / red / pink + evidence PNGs),
+  `tests/run_export_check.sh` (web export artifacts).
+- **Kept decisions:** Game Over **ON** (drift threshold; still routes into the ending reveal) ·
+  Chinese voice lines · Web target, single-threaded export.
+
+## Open threads (awaiting build / feel-check)
+
+- **Gradual continuous perception:** implemented as continuous clarity/darkness/vision-radius curves:
+  childhood is near-black, youth opens up, old age darkens again. Direction unlocks remain discrete.
+- **Age-varying baselines:** implemented as subtle continuous multipliers for stun, centering,
+  parry width, and perceived speed. Player hits still drive the four damaged parameters.
+- **"Down hit → two-press parry":** kept, but only when responsibility damage reaches level 2+.
+  It returns a `burden` event first, then the second response clears the attack. Needs director
+  playtest: meaningful "责任变沉", or confusing "I pressed but nothing happened"?
+- **Ending life-signal refinements:** current chart is readable and Claude-verified as a major
+  improvement, but direction attribution is weaker than the old per-direction stats. Candidate fixes:
+  align point colors with a direction legend, or add one sentence like "你最常被 X 带偏." Also check
+  readability under a real high-density run with dozens of events.
+- **Feel, not yet human-verified:** does drift feel "先烦", centering "后爽", 快慢刀 read right, and do
+  the murmur / heartbeat sounds land. Needs 无涘's playtest on the current GREEN build.
+
+---
+
+## Trajectory (chronological)
+
+### 0. Frame — 2026-07-04
+CiGA 2026 allows AI (no ban, no mandatory-disclosure clause found); prudent to disclose AI-assisted
+assets in the submission. Goal: a game where the player is **mechanically anchored, not lectured**,
+with a meta payload about self-knowledge. *(brainstormingprocess.md §1)*
+
+### 1. Concept divergence → convergence — 2026-07-04
+Explored anchor types: number / space / identity / memory / explanation / body. Rejected
+auction-appraisal (gameplay too light) and peel-the-onion same-room (level design too hard for one
+night). Converged via 小马过河 (others' experience ≠ your world) + 快慢刀 + life stages →
+**"same challenge, different perception across a life."** Locked: radial parry; four directions =
+social pressure (**Up** authority · **Down** responsibility · **Left** caution · **Right** impulse);
+parry at a ring; hits drift you; self-centering; one continuous life run. *(brainstormingprocess.md §2)*
+
+### 2. Spec v1 frozen — 2026-07-04
+First written design spec. *(→ spec)*
+
+### 3. Feedback — Claude review #1 (first-principles + adversarial)
+- **Path-dependence ≠ anchoring** → add early-hit anchoring weight (first information privileged).
+- **Drift was decorative** → restore ring-drift-toward-source and make centering *repair* it (a
+  mechanical loop, not a UI icon).
+- **No whiff penalty** → four-key sweep exploit → add a whiff lock.
+- **Death-spiral family** → i-frames; debated removing Game Over.
+- **Theme must be FELT (hands), not explained (words);** cut toward the fused core.
+
+### 4. Spec v2 — Codex incorporated the review
+Restored drift-follows, whiff lock, i-frames, early anchoring weight, Chinese lines, web-export risk
+control. **Drift caught later:** "no game over" (adopted in v2) was silently reversed to "game over"
+when the spec was aligned to the code. Now **consciously owned** — 无涘 confirmed **keep** Game Over. *(→ spec)*
+
+### 5. Feedback — Claude "is the direction right?" + "stop designing, build"
+Concept is strong; the real risk is over-designing instead of validating feel. The recurring pattern
+was planning, not playtesting. Prescription: greybox the feel; the theme has to live in the hands,
+provable by a "strip the words" test.
+
+### 6. Codex built the Godot MVP — commits `650aa3f` … `a5cd92d`
+
+### 7. Feedback — Claude repair-plan review + verification infrastructure
+- Caught: **Godot returns exit code 0 on parse errors** → built `run_checks.sh` (parse-error-robust).
+- Built + validated `capture_visuals.gd` (pixel asserts for darkness/red/pink) and
+  `run_export_check.sh`.
+- Hardened the repair plan: Auto-verifiable vs Human-judgment P0 split, an honesty contract,
+  commit-the-red-baseline-first.
+- Evidence surfaced the real gaps: pressure renders **orange** (needs red), warm renders **gold**
+  (needs pink), childhood still uses an **eyelid slit with the full HUD** on top.
+
+### 8. Feedback — 无涘 playtest
+- **Drift bug:** the incoming track didn't follow the shifted self, so attacks miss.
+- **Rhythm too linear;** no 快慢刀.
+- **Childhood murmur** not achieved yet.
+- **Perfect-parry sound evokes a hospital heart monitor** → *good* — lean into "recalling a life."
+- **Results screen unreadable** (numbers) → make it a **heartbeat / life-signal line** (parry = peak,
+  hit = trough).
+
+### 9. Codex implemented — 2026-07-05 (uncommitted)
+- **Model GREEN:** drift-follows (`_attack_position` adds drift), 快慢刀 (`tempo` +
+  `get_attack_motion_scale`), non-constant spawn interval, `event_timeline`. New tests added + green.
+- **main.gd:** childhood murmur, heartbeat perfect-parry, results-as-life-signal.
+
+### 10. Feedback — 无涘 new design asks + Claude review
+Gradual perception, age baselines, two-press Down → distilled into the current implementation and
+left for human feel-check.
+
+### 11. Codex follow-up — 2026-07-05
+- **Whole self shifts:** visual lanes, attacks, voices, core, and model hit/parry math now share the
+  shifted self center, so attacks still reach the player after drift.
+- **Tempo variation:** spawn intervals vary and each pressure attack carries a steady / slow-fast /
+  fast-slow profile.
+- **Life perception:** the stage presentation blends continuously instead of jumping at boundaries.
+- **Ending:** numeric tables were replaced by a life-signal / heartbeat line: parry and warm events
+  rise above baseline; hits, whiffs, rejections, and game over fall below it. Evidence screenshot:
+  `builds/visual_evidence/04_life_signal_ending.png`.
+
+### 12. Claude gate review — 2026-07-05
+Claude ran the four gates directly, not from Codex's report: `tests/run_checks.sh`,
+`tests/capture_visuals.gd`, `tests/run_export_check.sh`, and `git diff --check` all GREEN.
+Screenshots `01_childhood_darkness.png`, `02_youth_pressure_color.png`, `03_warm_voice_color.png`,
+and `04_life_signal_ending.png` were visually reviewed. Conclusion: childhood darkness, HUD removal,
+red/pink distinction, label placement, and life-signal ending are accepted for the machine gate.
+Remaining concerns are design/feel: ending direction attribution is weaker than the old stats,
+high-density signal readability is unproven, Down two-press may feel like a bug, and only 无涘 can
+judge drift/centering/tempo/audio feel.
+
+---
+
+## Linked artifacts
+
+- Raw brainstorm log: [docs/brainstormingprocess.md](brainstormingprocess.md)
+- Frozen design spec: [docs/superpowers/specs/2026-07-04-biased-radial-parry-design.md](superpowers/specs/2026-07-04-biased-radial-parry-design.md)
+- Current repair plan (supersedes the MVP plan): [docs/superpowers/plans/2026-07-04-biased-goal-alignment-repair.md](superpowers/plans/2026-07-04-biased-goal-alignment-repair.md)
+- Verification: `tests/run_checks.sh` · `tests/capture_visuals.gd` · `tests/run_export_check.sh`

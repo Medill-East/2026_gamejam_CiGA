@@ -115,8 +115,8 @@ func _draw() -> void:
 	var shake := _shake_offset()
 	var true_center := center + shake
 	var self_center: Vector2 = true_center + _model.ring_drift_offset
-	_draw_lanes(true_center, viewport_size)
-	_draw_attacks(true_center)
+	_draw_lanes(self_center, viewport_size)
+	_draw_attacks(self_center)
 	_draw_ring(true_center)
 	_draw_core(self_center)
 	_draw_hud(viewport_size, true_center)
@@ -299,27 +299,72 @@ func _draw_parameter_panel(origin: Vector2) -> void:
 func _draw_ending(size: Vector2, center: Vector2) -> void:
 	if _model.game_over:
 		var direction_label: String = ENDING_DIRECTION_LABELS.get(_model.failure_direction, "某个方向")
-		_draw_centered_text("中心失守", center + Vector2(0.0, -260.0), 32, Color(1.0, 0.60, 0.48))
-		_draw_centered_text("%s 把你带离了中心" % direction_label, center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
+		_draw_centered_text("信号中断", center + Vector2(0.0, -260.0), 32, Color(1.0, 0.60, 0.48))
+		_draw_centered_text("%s 把中心带离了基线" % direction_label, center + Vector2(0.0, -218.0), 23, Color(0.90, 0.82, 0.58))
 	else:
-		_draw_centered_text("这一生走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
+		_draw_centered_text("信号走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
 		_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
-	_draw_objective_attack_timeline(Rect2(center + Vector2(-360.0, -184.0), Vector2(720.0, 40.0)))
-	_draw_history_chart(Rect2(center + Vector2(-360.0, -128.0), Vector2(720.0, 196.0)))
 
-	var start := center + Vector2(-355.0, 104.0)
-	var line := 0
-	for direction in GameplayModel.DIRECTIONS:
-		var hits: int = _model.stats["hits"][direction]
-		var perfects: int = _model.stats["perfects"][direction]
-		var level: int = _model.parameter_levels[direction]
-		var text := "%s  命中 %d  校准 %d  最终 %d" % [ENDING_DIRECTION_LABELS[direction], hits, perfects, level]
-		_draw_text(text, start + Vector2(0.0, line * 28.0), 18, DIRECTION_COLORS[direction])
-		line += 1
+	_draw_life_signal(Rect2(center + Vector2(-420.0, -150.0), Vector2(840.0, 250.0)))
+	_draw_centered_text("波峰是校准，波谷是偏移。", center + Vector2(0.0, 146.0), 18, MUTED_TEXT)
+	_draw_centered_text("按 R 再回想一次", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
 
-	_draw_text("暖声  接住 %d  错拒 %d" % [_model.stats["warm_accepted"], _model.stats["warm_rejected"]], start + Vector2(0.0, line * 28.0), 18, WARM_COLOR)
 
-	_draw_centered_text("R", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
+func _draw_life_signal(rect: Rect2) -> void:
+	draw_rect(rect, Color(0.08, 0.085, 0.08, 0.46), true)
+	draw_rect(rect, Color(0.42, 0.42, 0.37, 0.32), false, 1.0)
+	var mid_y := rect.position.y + rect.size.y * 0.50
+	var track_start := rect.position.x + 34.0
+	var track_width := rect.size.x - 68.0
+
+	for stage in range(1, GameplayModel.STAGE_NAMES.size()):
+		var x := track_start + track_width * (float(stage) / float(GameplayModel.STAGE_NAMES.size()))
+		draw_line(Vector2(x, rect.position.y + 18.0), Vector2(x, rect.position.y + rect.size.y - 18.0), Color(0.38, 0.38, 0.34, 0.22), 1.0)
+	draw_line(Vector2(track_start, mid_y), Vector2(track_start + track_width, mid_y), Color(0.72, 0.70, 0.62, 0.28), 2.0)
+	_draw_text("生命信号", rect.position + Vector2(18.0, 30.0), 16, MUTED_TEXT)
+
+	var points: Array[Vector2] = [Vector2(track_start, mid_y)]
+	for entry in _model.event_timeline:
+		var time := float(entry["time"])
+		var signal_value := float(entry["signal"])
+		var x := track_start + track_width * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
+		var peak := Vector2(x, mid_y - signal_value * 68.0)
+		points.append(Vector2(maxf(track_start, x - 8.0), mid_y))
+		points.append(peak)
+		points.append(Vector2(minf(track_start + track_width, x + 8.0), mid_y))
+
+	for index in range(points.size() - 1):
+		draw_line(points[index], points[index + 1], Color(0.92, 0.88, 0.72, 0.82), 3.0)
+
+	for entry in _model.event_timeline:
+		var time := float(entry["time"])
+		var signal_value := float(entry["signal"])
+		var direction := String(entry.get("direction", ""))
+		var kind := String(entry.get("kind", ""))
+		var x := track_start + track_width * clampf(time / GameplayModel.TOTAL_DURATION, 0.0, 1.0)
+		var y := mid_y - signal_value * 68.0
+		var color := _signal_color(kind, direction)
+		draw_circle(Vector2(x, y), 4.5, Color(color.r, color.g, color.b, 0.92))
+
+	_draw_signal_legend(rect)
+
+
+func _signal_color(kind: String, direction: String) -> Color:
+	if kind == "warm":
+		return WARM_COLOR
+	if kind == "rejected" or kind == "whiff" or kind == "hit" or kind == "game_over":
+		return PRESSURE_COLOR
+	return DIRECTION_COLORS.get(direction, Color(0.92, 0.88, 0.72))
+
+
+func _draw_signal_legend(rect: Rect2) -> void:
+	var origin := rect.position + Vector2(rect.size.x - 210.0, rect.size.y - 64.0)
+	draw_circle(origin + Vector2(0.0, -2.0), 4.0, Color(0.92, 0.88, 0.72))
+	_draw_text("校准 / 回应", origin + Vector2(12.0, 4.0), 14, MUTED_TEXT)
+	draw_circle(origin + Vector2(0.0, 22.0), 4.0, PRESSURE_COLOR)
+	_draw_text("命中 / 乱挥", origin + Vector2(12.0, 28.0), 14, MUTED_TEXT)
+	draw_circle(origin + Vector2(0.0, 46.0), 4.0, WARM_COLOR)
+	_draw_text("接住暖声", origin + Vector2(12.0, 52.0), 14, MUTED_TEXT)
 
 
 func _draw_objective_attack_timeline(rect: Rect2) -> void:
@@ -437,27 +482,33 @@ func _stage_direction_label(direction: String) -> String:
 
 
 func _draw_stage_foreground(size: Vector2, center: Vector2) -> void:
-	if _model.stage_index == 0:
-		_draw_childhood_darkness(size, center)
-	elif _model.stage_index == 3:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.12), true)
+	_draw_life_vision(size, center)
 	if _model.centering_active:
 		_draw_centering_veil(size, center)
 
 
-func _draw_childhood_darkness(size: Vector2, center: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.86), true)
+func _draw_life_vision(size: Vector2, center: Vector2) -> void:
+	var self_center: Vector2 = center + _model.ring_drift_offset
+	var darkness := _model.get_age_darkness_alpha()
+	var vision_radius := _model.get_age_vision_radius()
+	if darkness <= 0.02:
+		return
+
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, darkness * 0.72), true)
+	var far_radius := maxf(size.x, size.y) * 0.82
+	draw_circle(self_center, far_radius, Color(0.0, 0.0, 0.0, darkness * 0.18))
+	draw_circle(self_center + Vector2(0.0, -vision_radius * 0.72), vision_radius * 0.78, Color(0.0, 0.0, 0.0, darkness * 0.12))
 	for attack in _model.attacks:
 		var direction := String(attack["direction"])
 		var vector: Vector2 = _model.direction_vector(direction)
 		var approach := _model.get_approach_intensity(float(attack["distance"]))
 		var is_warm := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE)) == GameplayModel.ATTACK_WARM
 		var color := WARM_COLOR if is_warm else PRESSURE_COLOR
-		var glow_center := center + vector * (220.0 - approach * 80.0)
-		var glow_radius := lerpf(260.0, 130.0, approach)
-		var glow_alpha := lerpf(0.035, 0.18, approach)
+		var glow_center := self_center + vector * minf(vision_radius * 0.78, 220.0 - approach * 80.0)
+		var glow_radius := lerpf(260.0, 130.0, approach) * lerpf(0.65, 1.0, _model.get_age_clarity())
+		var glow_alpha := lerpf(0.035, 0.18, approach) * darkness
 		draw_circle(glow_center, glow_radius, Color(color.r, color.g, color.b, glow_alpha))
-	draw_circle(center + _model.ring_drift_offset, 46.0, Color(CORE_COLOR.r, CORE_COLOR.g, CORE_COLOR.b, 0.10))
+	draw_circle(self_center, 46.0, Color(CORE_COLOR.r, CORE_COLOR.g, CORE_COLOR.b, darkness * 0.12))
 
 
 func _draw_centering_veil(size: Vector2, center: Vector2) -> void:
@@ -554,7 +605,9 @@ func _play_attack_sound(attack: Dictionary, intensity: float) -> void:
 		return
 
 	var frequency: float = DIRECTION_TONES[direction]
-	if _model.stage_index == 0 or _model.stage_index == 3 or _model.centering_active:
+	if _model.stage_index == 0:
+		_play_tone(frequency * 0.42 * pitch_scale, 0.36, volume * 1.05, "murmur")
+	elif _model.stage_index == 3 or _model.centering_active:
 		_play_tone(frequency * 0.58 * pitch_scale, 0.20, volume, "muffled")
 	elif direction == GameplayModel.DIR_DOWN:
 		_play_tone(frequency * pitch_scale, 0.20, volume, "pulse")
@@ -567,7 +620,7 @@ func _play_attack_sound(attack: Dictionary, intensity: float) -> void:
 func _play_event_sound(kind: String, direction: String) -> void:
 	match kind:
 		"perfect":
-			_play_tone(760.0, 0.16, 0.20, "sine")
+			_play_tone(760.0, 0.22, 0.20, "heartbeat")
 		"parry":
 			_play_tone(520.0, 0.09, 0.15, "sine")
 		"hit":
@@ -601,6 +654,16 @@ func _play_tone(frequency: float, duration: float, volume: float, shape: String)
 			sample = sin(TAU * frequency * t) * (0.65 + 0.35 * sin(TAU * frequency * 0.25 * t))
 		elif shape == "noise":
 			sample = sample * 0.55 + randf_range(-0.45, 0.45)
+		elif shape == "heartbeat":
+			var first := 1.0 if t < duration * 0.30 else 0.0
+			var second := 0.62 if t > duration * 0.48 and t < duration * 0.72 else 0.0
+			sample = sin(TAU * frequency * t) * first + sin(TAU * frequency * 0.62 * t) * second
+		elif shape == "murmur":
+			var veil := randf_range(-0.32, 0.32)
+			var wobble := 0.54 + 0.46 * sin(TAU * 4.5 * t)
+			var low := sin(TAU * frequency * 0.42 * t + sin(TAU * 1.7 * t) * 0.55)
+			var throat := sin(TAU * frequency * 0.68 * t + sin(TAU * 2.8 * t) * 0.36)
+			sample = (low * 0.48 + throat * 0.32 + veil * 0.20) * wobble
 		elif shape == "muffled":
 			var veil := randf_range(-0.24, 0.24)
 			var wobble := 0.58 + 0.42 * sin(TAU * 3.2 * t)

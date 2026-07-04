@@ -57,6 +57,11 @@ const CENTERING_MULTIPLIERS := [1.0, 0.8, 0.6, 0.4]
 const RING_WIDTH_MULTIPLIERS := [1.0, 0.85, 0.70, 0.55]
 const SPEED_MULTIPLIERS := [1.0, 1.15, 1.30, 1.50]
 const STAGE_SPEED_MULTIPLIERS := [0.92, 1.08, 1.0, 0.78]
+const TEMPO_STEADY := "steady"
+const TEMPO_SLOW_FAST := "slow_fast"
+const TEMPO_FAST_SLOW := "fast_slow"
+const TEMPO_PROFILES := [TEMPO_STEADY, TEMPO_SLOW_FAST, TEMPO_FAST_SLOW, TEMPO_STEADY, TEMPO_FAST_SLOW, TEMPO_SLOW_FAST]
+const SPAWN_INTERVAL_OFFSETS := [0.0, 0.18, -0.10, 0.08, -0.16, 0.12]
 
 const MUFFLED_VOICES := ["░░░", "▒▒▒", "≋≋≋", "⌁⌁⌁"]
 const VOICES_BY_STAGE := [
@@ -92,6 +97,7 @@ var stats: Dictionary
 var attacks: Array[Dictionary] = []
 var history: Array[Dictionary] = []
 var attack_timeline: Array[Dictionary] = []
+var event_timeline: Array[Dictionary] = []
 
 var ring_drift_offset := Vector2.ZERO
 var self_meter := 0.0
@@ -132,6 +138,7 @@ func reset() -> void:
 	attacks.clear()
 	history.clear()
 	attack_timeline.clear()
+	event_timeline.clear()
 	ring_drift_offset = Vector2.ZERO
 	self_meter = 0.0
 	whiff_lock_timer = 0.0
@@ -190,6 +197,8 @@ func spawn_attack(direction: String, distance: float = SPAWN_DISTANCE, attack_ki
 		"distance": distance,
 		"kind": attack_kind,
 		"voice": _next_voice(direction, attack_kind),
+		"tempo": _next_tempo(attack_kind),
+		"guard": _parry_count_required(direction, attack_kind),
 	}
 	_next_attack_id += 1
 	attacks.append(attack)
@@ -218,6 +227,7 @@ func attempt_parry(direction: String) -> Dictionary:
 	if target_index == -1:
 		_apply_wrong_input_punish()
 		stats["whiffs"] += 1
+		_record_signal_event("whiff", direction, -0.35)
 		return _set_event({"kind": "whiff", "direction": direction})
 
 	var attack := attacks[target_index]
@@ -226,10 +236,19 @@ func attempt_parry(direction: String) -> Dictionary:
 		self_meter = maxf(0.0, self_meter - 1.0)
 		stats["warm_rejected"] += 1
 		_apply_wrong_input_punish()
+		_record_signal_event("rejected", direction, -0.65)
 		return _set_event({"kind": "rejected", "direction": direction})
 
 	var accuracy := _ring_accuracy(attack)
 	var perfect := accuracy <= PERFECT_BAND
+
+	if int(attack.get("guard", 1)) > 1:
+		attack["guard"] = int(attack["guard"]) - 1
+		attacks[target_index] = attack
+		self_meter = minf(SELF_METER_MAX, self_meter + 0.35)
+		_record_signal_event("burden", direction, 0.20)
+		return _set_event({"kind": "burden", "direction": direction, "accuracy": accuracy})
+
 	attacks.remove_at(target_index)
 
 	stats["parries"][direction] += 1
@@ -238,8 +257,10 @@ func attempt_parry(direction: String) -> Dictionary:
 	if perfect:
 		stats["perfects"][direction] += 1
 		_improve_parameter(direction)
+		_record_signal_event("perfect", direction, 1.0)
 		return _set_event({"kind": "perfect", "direction": direction, "accuracy": accuracy})
 
+	_record_signal_event("parry", direction, 0.55)
 	return _set_event({"kind": "parry", "direction": direction, "accuracy": accuracy})
 
 
@@ -260,10 +281,12 @@ func apply_hit(direction: String) -> Dictionary:
 		failure_direction = _dominant_drift_direction()
 		attacks.clear()
 		_record_history()
+		_record_signal_event("game_over", failure_direction, -1.25)
 		return _set_event({"kind": "game_over", "direction": failure_direction, "weight": weight})
 
 	hit_stun_timer = get_hit_stun_duration()
 	invulnerable_timer = HIT_INVULNERABILITY
+	_record_signal_event("hit", direction, -0.85)
 	return _set_event({"kind": "hit", "direction": direction, "weight": weight})
 
 
@@ -276,15 +299,15 @@ func get_allowed_directions() -> Array:
 
 
 func get_hit_stun_duration() -> float:
-	return HIT_STUN_LEVELS[parameter_levels[DIR_UP]]
+	return HIT_STUN_LEVELS[parameter_levels[DIR_UP]] * get_age_stun_multiplier()
 
 
 func get_centering_multiplier() -> float:
-	return CENTERING_MULTIPLIERS[parameter_levels[DIR_DOWN]]
+	return CENTERING_MULTIPLIERS[parameter_levels[DIR_DOWN]] * get_age_centering_multiplier()
 
 
 func get_parry_width() -> float:
-	return BASE_RING_WIDTH * RING_WIDTH_MULTIPLIERS[parameter_levels[DIR_LEFT]]
+	return BASE_RING_WIDTH * RING_WIDTH_MULTIPLIERS[parameter_levels[DIR_LEFT]] * get_age_parry_width_multiplier()
 
 
 func get_attack_speed_multiplier() -> float:
@@ -295,8 +318,66 @@ func get_attack_speed() -> float:
 	return BASE_ATTACK_SPEED * get_attack_speed_multiplier() * get_stage_attack_speed_multiplier()
 
 
+func get_life_progress() -> float:
+	var elapsed_progress := elapsed_time / TOTAL_DURATION
+	var manual_stage_progress := float(stage_index) / float(STAGE_NAMES.size())
+	return clampf(maxf(elapsed_progress, manual_stage_progress), 0.0, 1.0)
+
+
+func get_age_clarity() -> float:
+	var progress := get_life_progress()
+	if progress < 0.56:
+		return smoothstep(0.0, 0.56, progress)
+	return 1.0 - 0.68 * smoothstep(0.56, 1.0, progress)
+
+
+func get_age_darkness_alpha() -> float:
+	var clarity := get_age_clarity()
+	return lerpf(0.78, 0.08, clarity)
+
+
+func get_age_vision_radius() -> float:
+	var clarity := get_age_clarity()
+	return lerpf(170.0, 760.0, clarity)
+
+
+func get_age_stun_multiplier() -> float:
+	var progress := get_life_progress()
+	if progress < 0.55:
+		return lerpf(1.22, 0.82, smoothstep(0.0, 0.55, progress))
+	return lerpf(0.82, 1.18, smoothstep(0.55, 1.0, progress))
+
+
+func get_age_centering_multiplier() -> float:
+	var progress := get_life_progress()
+	if progress < 0.55:
+		return lerpf(0.76, 1.16, smoothstep(0.0, 0.55, progress))
+	return lerpf(1.16, 0.74, smoothstep(0.55, 1.0, progress))
+
+
+func get_age_parry_width_multiplier() -> float:
+	var progress := get_life_progress()
+	if progress < 0.55:
+		return lerpf(1.20, 0.98, smoothstep(0.0, 0.55, progress))
+	return lerpf(0.98, 1.12, smoothstep(0.55, 1.0, progress))
+
+
+func get_attack_motion_scale(attack: Dictionary) -> float:
+	var approach := get_approach_intensity(float(attack.get("distance", SPAWN_DISTANCE)))
+	match String(attack.get("tempo", TEMPO_STEADY)):
+		TEMPO_SLOW_FAST:
+			return lerpf(0.66, 1.48, approach)
+		TEMPO_FAST_SLOW:
+			return lerpf(1.42, 0.74, approach)
+		_:
+			return 1.0
+
+
 func get_stage_attack_speed_multiplier() -> float:
-	return STAGE_SPEED_MULTIPLIERS[stage_index]
+	var progress := get_life_progress()
+	if progress < 0.55:
+		return lerpf(0.86, 1.10, smoothstep(0.0, 0.55, progress))
+	return lerpf(1.10, 0.74, smoothstep(0.55, 1.0, progress))
 
 
 func get_stage_progress() -> float:
@@ -391,13 +472,15 @@ func _spawn_next_attack() -> void:
 
 
 func _spawn_interval() -> float:
-	return maxf(0.78, 1.32 - float(stage_index) * 0.14)
+	var base := maxf(0.78, 1.32 - float(stage_index) * 0.14)
+	var offset: float = SPAWN_INTERVAL_OFFSETS[_spawn_count % SPAWN_INTERVAL_OFFSETS.size()]
+	return maxf(0.62, base + offset)
 
 
 func _update_attacks(delta: float) -> void:
 	for index in range(attacks.size() - 1, -1, -1):
 		var attack := attacks[index]
-		attack["distance"] = float(attack["distance"]) - get_attack_speed() * delta
+		attack["distance"] = float(attack["distance"]) - get_attack_speed() * get_attack_motion_scale(attack) * delta
 		attacks[index] = attack
 
 		if _attack_core_distance(attack) <= CORE_RADIUS:
@@ -434,7 +517,7 @@ func _ring_accuracy(attack: Dictionary) -> float:
 
 func _attack_position(attack: Dictionary) -> Vector2:
 	var direction := String(attack["direction"])
-	return DIRECTION_VECTORS[direction] * float(attack["distance"])
+	return ring_drift_offset + DIRECTION_VECTORS[direction] * float(attack["distance"])
 
 
 func _attack_core_distance(attack: Dictionary) -> float:
@@ -451,6 +534,7 @@ func _accept_warm_voice() -> void:
 	self_meter = minf(SELF_METER_MAX, self_meter + 1.5)
 	ring_drift_offset = ring_drift_offset.move_toward(Vector2.ZERO, 42.0)
 	_repair_strongest_parameter()
+	_record_signal_event("warm", "", 0.65)
 	_set_event({"kind": "warm"})
 
 
@@ -476,6 +560,31 @@ func _next_voice(direction: String, attack_kind: String) -> String:
 	var index: int = _voice_indices[direction] % voices.size()
 	_voice_indices[direction] += 1
 	return voices[index]
+
+
+func _next_tempo(attack_kind: String) -> String:
+	if attack_kind == ATTACK_WARM:
+		return TEMPO_STEADY
+	return TEMPO_PROFILES[_spawn_count % TEMPO_PROFILES.size()]
+
+
+func _parry_count_required(direction: String, attack_kind: String) -> int:
+	if attack_kind != ATTACK_PRESSURE:
+		return 1
+	if direction != DIR_DOWN:
+		return 1
+	return 2 if parameter_levels[DIR_DOWN] >= 2 else 1
+
+
+func _record_signal_event(kind: String, direction: String, signal_value: float) -> void:
+	event_timeline.append({
+		"time": elapsed_time,
+		"stage": stage_index,
+		"kind": kind,
+		"direction": direction,
+		"signal": signal_value,
+		"drift": ring_drift_offset,
+	})
 
 
 func _dominant_drift_direction() -> String:
