@@ -11,7 +11,7 @@ The player-facing fantasy is abstract: a life passing through voices and pressur
 
 Design north star: bias should distort the player's perceived center and timing, not merely lower stats. If a mechanic only makes failure more punishing without changing how the player reads the world, it should be cut or treated as feedback, not theme.
 
-Second north star: meaning must be delivered as hand-feel before it is delivered as information. Ring drift should feel physically irritating, and self-centering should feel like a small release. Text, color, and the result screen should name an experience the player's hands already had, not carry the theme by themselves.
+Second north star: meaning must be delivered as hand-feel before it is delivered as information. Whole-self drift should feel physically irritating, and self-centering should feel like a small release. Text, color, sound, and the result screen should name an experience the player's hands already had, not carry the theme by themselves.
 
 ## Core Metaphor
 
@@ -47,11 +47,11 @@ Parry outcomes:
 
 After any hit, the player receives 0.65s of invulnerability. During invulnerability, incoming attacks can remain visible but cannot hit. This prevents stun chains and keeps the run readable.
 
-There is no game over. A run is one life that always reaches its end. Failure changes the final shape of the player's self, but it does not eject the player from the experience.
+There is a Game Over state if the self is dragged too far in one direction. The warning should appear before failure, and the failure should say which direction took the player away from center. This is not a health bar death; it is losing the center completely.
 
 ## Warm Voices
 
-From the youth/midlife stage onward, a small number of incoming objects are not attacks. They use the same radial grammar but should be allowed into the core. If accepted, they restore Self Meter, reduce ring drift, and repair the strongest damaged parameter by one level.
+From the youth/midlife stage onward, a small number of incoming objects are not attacks. They use the same radial grammar but should be allowed into the core. If accepted, they restore Self Meter, reduce self drift, and repair the strongest damaged parameter by one level.
 
 This is the meta-anchoring check. By that point, the game has trained the player that incoming things should be parried. Warm voices test whether the player can notice when that learned reflex has become another anchor.
 
@@ -62,11 +62,11 @@ Warm voice examples:
 - "不用证明。"
 - "先回来。"
 
-Warm voices should look and sound softer than attacks, but not so different that the player can solve them as a separate UI category immediately. They should be learnable through feel and consequence.
+Warm voices should look and sound softer than attacks and clearly avoid the hostile visual language of pressure attacks. They should be readable enough that a player can learn "this one might be received, not parried" from visual and audio cues, but not so separate that they feel like an unrelated pickup item.
 
 ## Bias Drift And Global Parameters
 
-Each direction first affects drift: when an attack hits, the parry ring is pulled toward the source direction. If the player is hit from the left, the ring drifts left; if hit from above, it drifts upward. The ring is no longer perfectly centered on the self. Future attacks from that side enter the ring at distorted times, so the player's learned timing reference becomes biased.
+Each direction first affects drift: when an attack hits, the player's self and parry ring are pulled together toward the source direction. If the player is hit from the left, the self drifts left; if hit from above, it drifts upward. The true center remains visible as a reference, but the player is no longer there. Future attacks from that side enter the player's shifted ring at distorted times, so the player's learned timing reference becomes biased.
 
 Self-centering exists to repair this drift. Without drift, centering has no mechanical reason to exist.
 
@@ -105,7 +105,7 @@ While self-centering:
 - The player cannot parry during the centering action.
 - The action is not invulnerability; it is a deliberate pause to recalibrate.
 
-Self-centering moves the ring toward the true center using the current centering step multiplier. If the Down parameter is damaged, centering takes longer and costs more meter.
+Self-centering moves the self and ring together toward the true center using the current centering step multiplier. If the Down parameter is damaged, centering takes longer and costs more meter.
 
 The emotional reading should be: "I need to be responsible for myself before I answer everyone else."
 
@@ -151,12 +151,12 @@ Avoid explicit psychology terminology during play. Do not explain "anchoring eff
 
 Use short Chinese voice/text fragments as atmospheric anchors:
 
-- Up: "你应该...", "听话。", "要乖。", "规矩就是这样。"
-- Down: "照顾好。", "他们需要你。", "别放下。", "这是你的责任。"
-- Left: "再想想。", "等等。", "你确定吗？", "还是算了。"
-- Right: "现在。", "快。", "别错过。", "证明自己。"
+- Childhood: mostly muffled fragments such as "……", "嗡……", "嗯……", "（听不清）".
+- Adolescence: short discipline, obedience, school, comparison, and caution fragments.
+- Youth/Midlife: clearer social, work, relationship, responsibility, risk, and opportunity fragments.
+- Old Age: semantic fragments fade back toward broken phrases and sound.
 
-These lines should feel like life pressure, not tutorial text.
+These lines should feel like life pressure, not tutorial text. A voice should appear near the side it comes from, not as a universal subtitle at the top of the screen.
 
 End reveal:
 
@@ -173,10 +173,12 @@ The screen is centered around a glowing core/player and a circular parry ring.
 Stable readability rules:
 
 - Attacks always move on a fixed cross: top, bottom, left, right.
-- Ring drift and visual distortion show bias, but attack geometry stays fixed.
+- The player/core and parry ring drift together; attack geometry stays fixed.
 - Ring width visually matches the current parry window.
 - Apparent attack speed changes must be visually legible.
-- Current drift direction must be visible at a glance. The ring should physically sit off-center, not only show a tiny status icon.
+- Current drift direction must be visible at a glance. The whole self should physically sit off-center, not only show a tiny status icon.
+- If drift is close to failure, a directional warning should appear near that side.
+- Pressure attacks and warm voices must have visibly different silhouettes: pressure is solid/hostile, warm is softer, hollow, and gold.
 
 Stage visual progression:
 
@@ -197,7 +199,7 @@ Direction colors:
 
 Audio is important because early and late stages reduce visual certainty.
 
-Each direction should have a distinct sound identity:
+Each direction should have a distinct sound identity, even when text is unreadable:
 
 - Up: low authoritative tone or downward strike.
 - Down: heavy grounded pulse.
@@ -207,6 +209,8 @@ Each direction should have a distinct sound identity:
 The same directional sound may become language-like in adolescence/youth and return to more abstract sound in old age.
 
 Perfect parry should have a clean resolving sound. Hit should produce a directional distortion plus parameter feedback.
+
+The MVP can use procedural tones instead of recorded assets, but it must not be silent. Childhood sounds should be muffled and low, so the stage feels like hearing through a covered ear.
 
 ## Technical Scope
 
@@ -233,7 +237,7 @@ Data model:
 
 - Attack: direction, distance_to_center, speed, state, kind (`pressure` or `warm`).
 - Parameter state: up_level, down_level, left_level, right_level.
-- Player state: self_meter, ring_drift_offset, centering_active, current_stage, invulnerable_timer, whiff_lock_timer.
+- Player state: self_meter, self/ring drift offset, centering_active, current_stage, invulnerable_timer, whiff_lock_timer, game_over, failure_direction.
 - Run stats: hits/parries/perfects by direction, warm accepted/rejected counts, parameter history snapshots.
 
 ## Out Of Scope For MVP
@@ -252,9 +256,13 @@ Data model:
 The MVP is successful if:
 
 - A player can immediately understand that attacks come from four directions and must be parried at the ring.
-- The player can feel that repeated hits pull the ring off-center and change later reads.
+- The player can feel that repeated hits pull the whole self off-center and change later reads.
 - Self-centering is readable and meaningful.
 - Warm voices make "parry everything" fail as a universal rule without feeling like a cheap trick.
+- Childhood should feel dark, blurred, and muffled; the words should not read like ordinary subtitles.
+- Voice/text fragments should appear from their direction of origin.
+- Each direction needs a distinct visual and audio identity.
+- If drift becomes extreme, the player receives a clear warning and then Game Over if they do not recover.
 - The life progression changes perception without breaking input clarity.
 - The final result screen makes the player reflect on how past hits changed later difficulty.
 - The Godot Web export runs in a browser.
@@ -283,7 +291,7 @@ Use these defaults unless playtesting shows a clear problem:
 - Space hold: consumes Self continuously while moving the ring toward center.
 - Whiff lock: 0.18s.
 - Hit invulnerability: 0.65s.
-- No game over; always complete the life timeline.
+- Game Over: if drift exceeds the failure threshold, stop the run and show which direction took the player away from center.
 - Warm voices: appear rarely from youth/midlife onward; accepting one restores Self and repairs drift, parrying one rejects it and costs Self.
 - End reveal: short text plus a simple parameter timeline showing how hits and perfect parries changed the run.
 

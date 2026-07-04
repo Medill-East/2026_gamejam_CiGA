@@ -34,7 +34,9 @@ const WHIFF_LOCK_DURATION := 0.18
 const HIT_INVULNERABILITY := 0.65
 const DRIFT_PER_HIT := 28.0
 const DRIFT_REPAIR_ON_PERFECT := 18.0
-const MAX_DRIFT := 135.0
+const WARNING_DRIFT := 84.0
+const GAME_OVER_DRIFT := 150.0
+const MAX_DRIFT := 170.0
 const SELF_METER_MAX := 5.0
 const CENTER_COST_PER_SECOND := 1.2
 const CENTER_SPEED := 105.0
@@ -44,12 +46,33 @@ const CENTERING_MULTIPLIERS := [1.0, 0.8, 0.6, 0.4]
 const RING_WIDTH_MULTIPLIERS := [1.0, 0.85, 0.70, 0.55]
 const SPEED_MULTIPLIERS := [1.0, 1.15, 1.30, 1.50]
 
-const VOICES := {
-	DIR_UP: ["你应该...", "听话。", "要乖。", "规矩就是这样。"],
-	DIR_DOWN: ["照顾好。", "他们需要你。", "别放下。", "这是你的责任。"],
-	DIR_LEFT: ["再想想。", "等等。", "你确定吗？", "还是算了。"],
-	DIR_RIGHT: ["现在。", "快。", "别错过。", "证明自己。"],
-}
+const MUFFLED_VOICES := ["……", "嗡……", "嗯……", "（听不清）"]
+const VOICES_BY_STAGE := [
+	{
+		DIR_UP: MUFFLED_VOICES,
+		DIR_DOWN: MUFFLED_VOICES,
+		DIR_LEFT: MUFFLED_VOICES,
+		DIR_RIGHT: MUFFLED_VOICES,
+	},
+	{
+		DIR_UP: ["听话。", "要乖。", "规矩就是这样。", "别顶嘴。"],
+		DIR_DOWN: ["别添乱。", "帮一下。", "你该懂事。", "别掉队。"],
+		DIR_LEFT: ["再想想。", "等等。", "别冲动。", "会不会错？"],
+		DIR_RIGHT: ["快一点。", "现在。", "别输。", "证明自己。"],
+	},
+	{
+		DIR_UP: ["你应该...", "这是标准。", "别让人失望。", "按规矩来。"],
+		DIR_DOWN: ["他们需要你。", "照顾好。", "别放下。", "这是你的责任。"],
+		DIR_LEFT: ["你确定吗？", "还是算了。", "再稳一点。", "风险太大。"],
+		DIR_RIGHT: ["别错过。", "马上决定。", "机会不等人。", "向前。"],
+	},
+	{
+		DIR_UP: ["……应该……", "……规矩……", "……听见了吗……", "……"],
+		DIR_DOWN: ["……还要照顾……", "……别放下……", "……责任……", "……"],
+		DIR_LEFT: ["……再想……", "……等等……", "……算了……", "……"],
+		DIR_RIGHT: ["……快……", "……现在……", "……别错过……", "……"],
+	},
+]
 const WARM_VOICES := ["可以慢一点。", "我在。", "不用证明。", "先回来。"]
 
 var parameter_levels: Dictionary
@@ -65,6 +88,8 @@ var hit_stun_timer := 0.0
 var elapsed_time := 0.0
 var stage_index := 0
 var completed := false
+var game_over := false
+var failure_direction := ""
 var current_voice := ""
 var last_event := {"kind": "none"}
 var event_serial := 0
@@ -100,6 +125,8 @@ func reset() -> void:
 	elapsed_time = 0.0
 	stage_index = 0
 	completed = false
+	game_over = false
+	failure_direction = ""
 	current_voice = ""
 	last_event = {"kind": "none"}
 	event_serial = 0
@@ -199,6 +226,14 @@ func apply_hit(direction: String) -> Dictionary:
 	if ring_drift_offset.length() > MAX_DRIFT:
 		ring_drift_offset = ring_drift_offset.normalized() * MAX_DRIFT
 
+	if ring_drift_offset.length() >= GAME_OVER_DRIFT:
+		game_over = true
+		completed = true
+		failure_direction = _dominant_drift_direction()
+		attacks.clear()
+		_record_history()
+		return _set_event({"kind": "game_over", "direction": failure_direction, "weight": weight})
+
 	hit_stun_timer = get_hit_stun_duration()
 	invulnerable_timer = HIT_INVULNERABILITY
 	return _set_event({"kind": "hit", "direction": direction, "weight": weight})
@@ -245,6 +280,20 @@ func get_run_progress() -> float:
 
 func direction_vector(direction: String) -> Vector2:
 	return DIRECTION_VECTORS[direction]
+
+
+func is_muffled_voice(voice: String) -> bool:
+	return MUFFLED_VOICES.has(voice)
+
+
+func get_drift_warning() -> Dictionary:
+	var drift := ring_drift_offset.length()
+	if drift < WARNING_DRIFT or game_over:
+		return {"direction": "", "intensity": 0.0}
+	return {
+		"direction": _dominant_drift_direction(),
+		"intensity": clampf((drift - WARNING_DRIFT) / (GAME_OVER_DRIFT - WARNING_DRIFT), 0.0, 1.0),
+	}
 
 
 func _update_timers(delta: float) -> void:
@@ -299,6 +348,8 @@ func _update_attacks(delta: float) -> void:
 				_accept_warm_voice()
 			elif invulnerable_timer <= 0.0:
 				apply_hit(attack["direction"])
+				if completed:
+					return
 			attacks.remove_at(index)
 
 
@@ -358,10 +409,17 @@ func _next_voice(direction: String, attack_kind: String) -> String:
 		var warm_index: int = _spawn_count % WARM_VOICES.size()
 		return WARM_VOICES[warm_index]
 
-	var voices: Array = VOICES[direction]
+	var stage_voices: Dictionary = VOICES_BY_STAGE[stage_index]
+	var voices: Array = stage_voices[direction]
 	var index: int = _voice_indices[direction] % voices.size()
 	_voice_indices[direction] += 1
 	return voices[index]
+
+
+func _dominant_drift_direction() -> String:
+	if absf(ring_drift_offset.x) > absf(ring_drift_offset.y):
+		return DIR_RIGHT if ring_drift_offset.x > 0.0 else DIR_LEFT
+	return DIR_DOWN if ring_drift_offset.y > 0.0 else DIR_UP
 
 
 func _update_history(delta: float) -> void:

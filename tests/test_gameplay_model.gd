@@ -19,6 +19,11 @@ func _run_tests() -> void:
 	_test_perfect_parry_repairs_direction_level()
 	_test_accepting_warm_voice_repairs_drift()
 	_test_parrying_warm_voice_rejects_it()
+	_test_childhood_voice_is_muffled()
+	_test_stage_changes_direction_voice_content()
+	_test_drift_warning_reports_dominant_direction()
+	_test_excessive_drift_causes_game_over()
+	_test_game_over_during_attack_update_does_not_double_remove()
 
 
 func _test_childhood_hit_has_anchoring_weight_and_drifts_ring() -> void:
@@ -100,6 +105,67 @@ func _test_parrying_warm_voice_rejects_it() -> void:
 	_expect_equal(model.attacks.size(), 0, "rejected warm voice should be removed")
 	_expect_true(model.self_meter < 2.0, "rejecting warm voice should cost Self Meter")
 	_expect_equal(model.stats.warm_rejected, 1, "rejected warm stat should increment")
+
+
+func _test_childhood_voice_is_muffled() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(0)
+
+	var attack = model.spawn_attack(GameplayModel.DIR_UP)
+
+	_expect_equal(attack.kind, GameplayModel.ATTACK_PRESSURE, "childhood pressure should still be a pressure attack")
+	_expect_true(model.is_muffled_voice(attack.voice), "childhood voices should be muffled instead of readable social text")
+
+
+func _test_stage_changes_direction_voice_content() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(1)
+	var adolescent_attack = model.spawn_attack(GameplayModel.DIR_RIGHT)
+	model.set_stage_index(2)
+	var adult_attack = model.spawn_attack(GameplayModel.DIR_RIGHT)
+
+	_expect_true(adolescent_attack.voice != adult_attack.voice, "the same direction should use different words in different stages")
+	_expect_true(not model.is_muffled_voice(adult_attack.voice), "adult direction voice should be readable")
+
+
+func _test_drift_warning_reports_dominant_direction() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.apply_hit(GameplayModel.DIR_LEFT)
+	model.apply_hit(GameplayModel.DIR_LEFT)
+	model.apply_hit(GameplayModel.DIR_LEFT)
+	model.apply_hit(GameplayModel.DIR_LEFT)
+
+	var warning = model.get_drift_warning()
+
+	_expect_equal(warning.direction, GameplayModel.DIR_LEFT, "warning should report the dominant dragged direction")
+	_expect_true(warning.intensity > 0.0, "warning should include non-zero intensity")
+	_expect_equal(model.game_over, false, "warning should appear before game over")
+
+
+func _test_excessive_drift_causes_game_over() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(0)
+
+	model.apply_hit(GameplayModel.DIR_UP)
+	model.apply_hit(GameplayModel.DIR_UP)
+	model.apply_hit(GameplayModel.DIR_UP)
+
+	_expect_equal(model.game_over, true, "being dragged too far should cause game over")
+	_expect_equal(model.completed, true, "game over should stop the run")
+	_expect_equal(model.failure_direction, GameplayModel.DIR_UP, "game over should remember the dragging direction")
+
+
+func _test_game_over_during_attack_update_does_not_double_remove() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(2)
+	model.ring_drift_offset = Vector2.LEFT * (GameplayModel.GAME_OVER_DRIFT - 5.0)
+	model.spawn_attack(GameplayModel.DIR_LEFT, GameplayModel.CORE_RADIUS + 1.0)
+
+	model.tick(0.01, false)
+
+	_expect_equal(model.game_over, true, "attack update should be able to trigger game over")
+	_expect_equal(model.attacks.size(), 0, "game over should leave no active attacks")
 
 
 func _expect_equal(actual, expected, message: String) -> void:

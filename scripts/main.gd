@@ -16,10 +16,10 @@ const DIRECTION_COLORS := {
 	GameplayModel.DIR_RIGHT: Color(1.0, 0.45, 0.36),
 }
 const DIRECTION_LABELS := {
-	GameplayModel.DIR_UP: "上",
-	GameplayModel.DIR_DOWN: "下",
-	GameplayModel.DIR_LEFT: "左",
-	GameplayModel.DIR_RIGHT: "右",
+	GameplayModel.DIR_UP: "↑ 上",
+	GameplayModel.DIR_DOWN: "↓ 下",
+	GameplayModel.DIR_LEFT: "← 左",
+	GameplayModel.DIR_RIGHT: "→ 右",
 }
 const ENDING_DIRECTION_LABELS := {
 	GameplayModel.DIR_UP: "上 / 规训",
@@ -37,24 +37,45 @@ const EVENT_TEXT := {
 	"centering": "归中",
 	"warm": "接住",
 	"rejected": "错拒",
+	"game_over": "失守",
+}
+const DRIFT_WARNING_TEXT := {
+	GameplayModel.DIR_UP: "你快被上方带走了",
+	GameplayModel.DIR_DOWN: "你快被下方压住了",
+	GameplayModel.DIR_LEFT: "你快退到左边了",
+	GameplayModel.DIR_RIGHT: "你快被右边带走了",
+}
+const DIRECTION_TONES := {
+	GameplayModel.DIR_UP: 185.0,
+	GameplayModel.DIR_DOWN: 98.0,
+	GameplayModel.DIR_LEFT: 270.0,
+	GameplayModel.DIR_RIGHT: 430.0,
 }
 
 var _font := ThemeDB.fallback_font
 var _model = GameplayModel.new()
 var _last_event_serial := 0
+var _known_attack_ids := {}
 var _feedback_text := ""
 var _feedback_color := Color.WHITE
 var _feedback_timer := 0.0
 var _shake_timer := 0.0
 var _time_scale := 1.0
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_cursor := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for _index in range(6):
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		_sfx_players.append(player)
 
 
 func _process(delta: float) -> void:
 	var centering := Input.is_action_pressed("center_self")
 	_model.tick(delta * _time_scale, centering)
+	_play_new_attack_cues()
 	_consume_model_event()
 	_feedback_timer = maxf(0.0, _feedback_timer - delta)
 	_shake_timer = maxf(0.0, _shake_timer - delta)
@@ -64,6 +85,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R and _model.completed:
 		_model.reset()
+		_known_attack_ids.clear()
 		_feedback_text = ""
 		return
 
@@ -88,11 +110,13 @@ func _draw() -> void:
 
 	var shake := _shake_offset()
 	var true_center := center + shake
+	var self_center: Vector2 = true_center + _model.ring_drift_offset
 	_draw_lanes(true_center, viewport_size)
 	_draw_attacks(true_center)
 	_draw_ring(true_center)
-	_draw_core(true_center)
+	_draw_core(self_center)
 	_draw_hud(viewport_size, true_center)
+	_draw_drift_warning(viewport_size, true_center)
 
 
 func _attempt_parry(direction: String) -> void:
@@ -118,6 +142,7 @@ func _show_event(event: Dictionary) -> void:
 	var direction := String(event.get("direction", ""))
 	_feedback_color = WARM_COLOR if kind == "warm" or kind == "rejected" else DIRECTION_COLORS.get(direction, TEXT_COLOR)
 	_feedback_timer = 0.65
+	_play_event_sound(kind, direction)
 	if kind == "hit":
 		_shake_timer = 0.22
 	elif kind == "perfect":
@@ -126,7 +151,7 @@ func _show_event(event: Dictionary) -> void:
 
 func _draw_background(size: Vector2, center: Vector2) -> void:
 	var stage_colors := [
-		Color(0.015, 0.017, 0.02),
+		Color(0.004, 0.005, 0.006),
 		Color(0.035, 0.042, 0.047),
 		Color(0.055, 0.052, 0.046),
 		Color(0.025, 0.026, 0.029),
@@ -135,8 +160,12 @@ func _draw_background(size: Vector2, center: Vector2) -> void:
 
 	var progress := _model.get_run_progress()
 	draw_circle(center, 620.0 + 80.0 * sin(progress * TAU), Color(0.08, 0.07, 0.06, 0.22))
-	if _model.stage_index == 0 or _model.stage_index == 3:
-		draw_circle(center, maxf(size.x, size.y) * 0.72, Color(0.0, 0.0, 0.0, 0.22))
+	if _model.stage_index == 0:
+		var pulse := sin(Time.get_ticks_msec() / 420.0)
+		draw_circle(center + Vector2(0.0, -80.0), 360.0 + pulse * 18.0, Color(0.18, 0.20, 0.24, 0.10))
+		draw_circle(center, maxf(size.x, size.y) * 0.82, Color(0.0, 0.0, 0.0, 0.45))
+	elif _model.stage_index == 3:
+		draw_circle(center, maxf(size.x, size.y) * 0.72, Color(0.0, 0.0, 0.0, 0.30))
 
 
 func _draw_lanes(center: Vector2, size: Vector2) -> void:
@@ -145,7 +174,9 @@ func _draw_lanes(center: Vector2, size: Vector2) -> void:
 		var vector: Vector2 = _model.direction_vector(direction)
 		var color: Color = DIRECTION_COLORS[direction]
 		draw_line(center + vector * 38.0, center + vector * lane_length, LANE_COLOR, 2.0)
+		var side_anchor := _voice_anchor(center, direction)
 		draw_circle(center + vector * (GameplayModel.RING_RADIUS + 32.0), 4.0, color.darkened(0.2))
+		_draw_centered_text(DIRECTION_LABELS[direction], side_anchor - vector * 34.0, 18, Color(color.r, color.g, color.b, 0.72))
 
 
 func _draw_attacks(center: Vector2) -> void:
@@ -162,12 +193,14 @@ func _draw_attacks(center: Vector2) -> void:
 
 		draw_circle(position, radius * blur_scale, Color(color.r, color.g, color.b, 0.10 if not is_warm else 0.18))
 		if is_warm:
-			draw_arc(position, radius * 1.35, 0.0, TAU, 48, Color(color.r, color.g, color.b, 0.62), 3.0)
-			draw_circle(position, radius * 0.62, Color(color.r, color.g, color.b, 0.92))
+			draw_arc(position, radius * 1.75, 0.0, TAU, 56, Color(color.r, color.g, color.b, 0.72), 4.0)
+			draw_arc(position, radius * 0.92, 0.0, TAU, 40, Color(1.0, 0.97, 0.82, 0.75), 2.0)
+			draw_circle(position, radius * 0.42, Color(color.r, color.g, color.b, 0.82))
 		else:
 			draw_circle(position, radius * 1.25, Color(color.r, color.g, color.b, 0.25))
 			draw_circle(position, radius, color)
 			draw_circle(position - vector * 7.0, radius * 0.42, Color(0.08, 0.08, 0.08, 0.28))
+		_draw_attack_voice(attack, center, color, is_warm)
 
 
 func _draw_ring(center: Vector2) -> void:
@@ -208,9 +241,6 @@ func _draw_hud(size: Vector2, center: Vector2) -> void:
 	_draw_text(_model.get_stage_name(), Vector2(margin, 78.0), 22, MUTED_TEXT)
 	_draw_progress_bar(Rect2(Vector2(margin, 96.0), Vector2(260.0, 8.0)), _model.get_run_progress(), Color(0.78, 0.72, 0.55))
 
-	if _model.current_voice != "":
-		_draw_centered_text(_model.current_voice, center + Vector2(0.0, -235.0), 28, TEXT_COLOR)
-
 	_draw_self_meter(Vector2(margin, size.y - 48.0))
 	_draw_parameter_panel(Vector2(size.x - 238.0, 42.0))
 
@@ -240,8 +270,13 @@ func _draw_parameter_panel(origin: Vector2) -> void:
 
 
 func _draw_ending(size: Vector2, center: Vector2) -> void:
-	_draw_centered_text("这一生走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
-	_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
+	if _model.game_over:
+		var direction_label: String = ENDING_DIRECTION_LABELS.get(_model.failure_direction, "某个方向")
+		_draw_centered_text("中心失守", center + Vector2(0.0, -260.0), 32, Color(1.0, 0.60, 0.48))
+		_draw_centered_text("%s 把你带离了中心" % direction_label, center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
+	else:
+		_draw_centered_text("这一生走完了", center + Vector2(0.0, -260.0), 32, TEXT_COLOR)
+		_draw_centered_text("声音变了。中心记得。", center + Vector2(0.0, -218.0), 24, Color(0.90, 0.82, 0.58))
 	_draw_history_chart(Rect2(center + Vector2(-360.0, -150.0), Vector2(720.0, 210.0)))
 
 	var start := center + Vector2(-355.0, 104.0)
@@ -257,6 +292,57 @@ func _draw_ending(size: Vector2, center: Vector2) -> void:
 	_draw_text("暖声  接住 %d  错拒 %d" % [_model.stats["warm_accepted"], _model.stats["warm_rejected"]], start + Vector2(0.0, line * 28.0), 18, WARM_COLOR)
 
 	_draw_centered_text("R", center + Vector2(0.0, 276.0), 18, MUTED_TEXT)
+
+
+func _draw_attack_voice(attack: Dictionary, center: Vector2, color: Color, is_warm: bool) -> void:
+	var direction := String(attack["direction"])
+	var voice := String(attack["voice"])
+	if voice == "":
+		return
+
+	var anchor := _voice_anchor(center, direction)
+	var alpha := 0.36 if _model.stage_index == 0 else 0.82
+	if _model.stage_index == 3:
+		alpha = 0.52
+	if is_warm:
+		alpha = 0.92
+
+	var font_size := 20 if _model.stage_index == 0 else 22
+	var voice_color := Color(color.r, color.g, color.b, alpha)
+	if direction == GameplayModel.DIR_LEFT:
+		_draw_text(voice, anchor + Vector2(-120.0, 8.0), font_size, voice_color)
+	elif direction == GameplayModel.DIR_RIGHT:
+		_draw_text(voice, anchor + Vector2(-8.0, 8.0), font_size, voice_color)
+	else:
+		_draw_centered_text(voice, anchor, font_size, voice_color)
+
+
+func _draw_drift_warning(size: Vector2, center: Vector2) -> void:
+	var warning := _model.get_drift_warning()
+	var direction := String(warning["direction"])
+	if direction == "":
+		return
+
+	var color: Color = DIRECTION_COLORS[direction]
+	var intensity := float(warning["intensity"])
+	var vector: Vector2 = _model.direction_vector(direction)
+	var anchor := center + vector * (minf(size.x, size.y) * 0.36)
+	var message: String = DRIFT_WARNING_TEXT[direction]
+	var alpha := 0.45 + intensity * 0.45
+	_draw_centered_text(message, anchor, 22, Color(color.r, color.g, color.b, alpha))
+	draw_line(center, center + _model.ring_drift_offset, Color(color.r, color.g, color.b, 0.25 + intensity * 0.30), 6.0)
+
+
+func _voice_anchor(center: Vector2, direction: String) -> Vector2:
+	match direction:
+		GameplayModel.DIR_UP:
+			return center + Vector2(0.0, -258.0)
+		GameplayModel.DIR_DOWN:
+			return center + Vector2(0.0, 276.0)
+		GameplayModel.DIR_LEFT:
+			return center + Vector2(-430.0, -10.0)
+		_:
+			return center + Vector2(330.0, -10.0)
 
 
 func _draw_history_chart(rect: Rect2) -> void:
@@ -304,6 +390,91 @@ func _shake_offset() -> Vector2:
 		return Vector2.ZERO
 	var amount := 8.0 * (_shake_timer / 0.22)
 	return Vector2(sin(Time.get_ticks_msec() * 0.047), cos(Time.get_ticks_msec() * 0.039)) * amount
+
+
+func _play_new_attack_cues() -> void:
+	for attack in _model.attacks:
+		var attack_id := int(attack["id"])
+		if _known_attack_ids.has(attack_id):
+			continue
+		_known_attack_ids[attack_id] = true
+		_play_attack_sound(attack)
+
+
+func _play_attack_sound(attack: Dictionary) -> void:
+	var attack_kind := String(attack.get("kind", GameplayModel.ATTACK_PRESSURE))
+	var direction := String(attack["direction"])
+	if attack_kind == GameplayModel.ATTACK_WARM:
+		_play_tone(620.0, 0.18, 0.17, "sine")
+		return
+
+	var frequency: float = DIRECTION_TONES[direction]
+	if _model.stage_index == 0:
+		_play_tone(frequency * 0.58, 0.22, 0.12, "muffled")
+	elif direction == GameplayModel.DIR_DOWN:
+		_play_tone(frequency, 0.20, 0.22, "pulse")
+	elif direction == GameplayModel.DIR_RIGHT:
+		_play_tone(frequency, 0.10, 0.20, "sharp")
+	else:
+		_play_tone(frequency, 0.14, 0.18, "sine")
+
+
+func _play_event_sound(kind: String, direction: String) -> void:
+	match kind:
+		"perfect":
+			_play_tone(760.0, 0.16, 0.20, "sine")
+		"parry":
+			_play_tone(520.0, 0.09, 0.15, "sine")
+		"hit":
+			var frequency: float = DIRECTION_TONES.get(direction, 120.0)
+			_play_tone(frequency * 0.48, 0.24, 0.24, "noise")
+		"whiff", "locked", "stunned":
+			_play_tone(150.0, 0.08, 0.16, "sharp")
+		"warm":
+			_play_tone(880.0, 0.22, 0.18, "sine")
+		"rejected":
+			_play_tone(210.0, 0.18, 0.20, "noise")
+		"game_over":
+			_play_tone(72.0, 0.45, 0.26, "pulse")
+
+
+func _play_tone(frequency: float, duration: float, volume: float, shape: String) -> void:
+	if _sfx_players.is_empty():
+		return
+
+	var sample_rate := 22050
+	var frames := maxi(1, int(float(sample_rate) * duration))
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+
+	for frame in range(frames):
+		var t := float(frame) / float(sample_rate)
+		var sample := sin(TAU * frequency * t)
+		if shape == "sharp":
+			sample = signf(sample)
+		elif shape == "pulse":
+			sample = sin(TAU * frequency * t) * (0.65 + 0.35 * sin(TAU * frequency * 0.25 * t))
+		elif shape == "noise":
+			sample = sample * 0.55 + randf_range(-0.45, 0.45)
+		elif shape == "muffled":
+			sample = sin(TAU * frequency * t) * 0.65 + sin(TAU * frequency * 0.5 * t) * 0.35
+
+		var attack_env := minf(1.0, float(frame) / (float(sample_rate) * 0.015))
+		var release_env := minf(1.0, float(frames - frame) / (float(sample_rate) * 0.045))
+		var envelope := minf(attack_env, release_env)
+		var value := int(clampf(sample * volume * envelope, -1.0, 1.0) * 32767.0)
+		data.encode_s16(frame * 2, value)
+
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = data
+
+	var player := _sfx_players[_sfx_cursor % _sfx_players.size()]
+	_sfx_cursor += 1
+	player.stream = stream
+	player.play()
 
 
 func _draw_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
