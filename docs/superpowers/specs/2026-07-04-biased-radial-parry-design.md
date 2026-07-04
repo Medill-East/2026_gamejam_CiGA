@@ -9,6 +9,8 @@ Build a short, playable 2D game about anchoring effect without presenting it lik
 
 The player-facing fantasy is abstract: a life passing through voices and pressures from different directions. The real design target is meta-cognitive bias. The game should leave the player with the feeling: "I was not just reacting to attacks. I was being shaped by the kinds of attacks I failed to answer."
 
+Design north star: bias should distort the player's perceived center and timing, not merely lower stats. If a mechanic only makes failure more punishing without changing how the player reads the world, it should be cut or treated as feedback, not theme.
+
 ## Core Metaphor
 
 The center is the player's self. Attacks arrive from four fixed directions, each representing a kind of outside pressure:
@@ -18,13 +20,15 @@ The center is the player's self. Attacks arrive from four fixed directions, each
 - Left: caution, overthinking, avoidance.
 - Right: impulse, action, risk, temptation.
 
-The player is not trying to reject all pressure. A successful parry means hearing the pressure, identifying where it comes from, and not letting it push them off center.
+The player is not trying to reject all pressure. A successful parry means hearing the pressure, identifying where it comes from, and not letting it move the player's center of judgment.
 
 ## Core Gameplay
 
 The game is a radial parry rhythm/action game.
 
-Attacks spawn from up, down, left, or right and move toward the center along fixed cross-shaped paths. Around the player is a parry ring. The player must press the matching direction while the attack is inside the ring. If the attack enters the core, it hits the player.
+Attacks spawn from up, down, left, or right and move toward the screen center along fixed cross-shaped paths. Around the player is a parry ring. The player must press the matching direction while the attack is inside the ring. If the attack enters the core, it hits the player.
+
+The attack geometry never rotates or becomes diagonal. Bias is shown by moving the player's parry ring and changing timing conditions, not by making incoming paths spatially confusing.
 
 Input:
 
@@ -33,32 +37,44 @@ Input:
 
 Parry outcomes:
 
-- Miss: no effect if pressed too early or wrong direction.
+- Whiff: pressing too early, pressing the wrong direction, or pressing outside the active window locks input for 0.18s. This prevents four-key sweeping and makes reckless reaction a real cost.
 - Normal parry: blocks the attack and grants Self Meter.
 - Perfect parry: blocks the attack, grants more Self Meter, and improves the global parameter linked to that direction.
 - Hit: applies hit stun and worsens the global parameter linked to that direction.
 
-## Global Parameters
+After any hit, the player receives 0.65s of invulnerability. During invulnerability, incoming attacks can remain visible but cannot hit. This prevents stun chains and keeps the run readable.
 
-Each direction controls one global gameplay parameter. Direction effects persist across future attacks, so the player is gradually reshaped by past hits and recoveries.
+There is no game over. A run is one life that always reaches its end. Failure changes the final shape of the player's self, but it does not eject the player from the experience.
+
+## Bias Drift And Global Parameters
+
+Each direction first affects drift: when an attack hits, the parry ring is pulled toward the source direction. If the player is hit from the left, the ring drifts left; if hit from above, it drifts upward. The ring is no longer perfectly centered on the self. Future attacks from that side enter the ring at distorted times, so the player's learned timing reference becomes biased.
+
+Self-centering exists to repair this drift. Without drift, centering has no mechanical reason to exist.
+
+Each direction also controls one global gameplay parameter. Direction effects persist across future attacks, so the player is gradually reshaped by past hits and recoveries.
 
 | Direction | Meaning | On Hit | On Perfect Parry |
 | --- | --- | --- | --- |
 | Up | Discipline | Increase global hit stun duration | Decrease global hit stun duration |
 | Down | Responsibility | Decrease self-centering step distance | Increase self-centering step distance |
 | Left | Caution | Narrow the parry ring window | Widen the parry ring window |
-| Right | Impulse | Increase global attack speed | Decrease global attack speed |
+| Right | Impulse | Increase apparent attack speed | Decrease apparent attack speed |
 
 Recommended discrete levels:
 
 - Hit stun duration: 0.10s, 0.20s, 0.35s, 0.50s.
 - Centering step multiplier: 100%, 80%, 60%, 40%.
 - Parry ring width multiplier: 100%, 85%, 70%, 55%.
-- Attack speed multiplier: 100%, 115%, 130%, 150%.
+- Apparent attack speed multiplier: 100%, 115%, 130%, 150%.
 
-Each hit on a direction increases its parameter level by 1, capped at level 3. Each perfect parry on that direction decreases its parameter level by 1, capped at level 0.
+Each hit on a direction increases its parameter level by 1, capped at level 3. Childhood and adolescence hits have anchoring weight: they add 2 levels instead of 1. This gives early information a privileged role and makes the anchoring theme mechanically explicit.
+
+Each perfect parry on that direction decreases its parameter level by 1, capped at level 0. Perfect parries can repair early damage, but early damage is heavier and therefore harder to undo.
 
 Normal parries should not change these parameter levels. This keeps the distinction clear: normal parry survives the moment; perfect parry repairs the long-term bias.
+
+The Right direction changes apparent attack speed: the visual/audio telegraph and movement presentation speed up, but the run's underlying attack schedule should stay deterministic where possible. This preserves the idea that the river did not fully change; the player's perception and timing relation changed.
 
 ## Self Meter And Centering
 
@@ -66,12 +82,12 @@ Successful parries fill Self Meter. Space hold spends Self Meter to perform self
 
 While self-centering:
 
-- The player rotates or spirals back toward center.
+- The parry ring rotates or spirals back toward the player/self center.
 - The background and incoming voices become blurred and muffled.
 - The player cannot parry during the centering action.
 - The action is not invulnerability; it is a deliberate pause to recalibrate.
 
-Self-centering moves the player toward center using the current centering step multiplier. If the Down parameter is damaged, centering takes longer and costs more meter.
+Self-centering moves the ring toward the true center using the current centering step multiplier. If the Down parameter is damaged, centering takes longer and costs more meter.
 
 The emotional reading should be: "I need to be responsible for myself before I answer everyone else."
 
@@ -85,6 +101,7 @@ The game is one continuous run, not four separate levels. Life stages change per
    - Attacks are large, blurry light masses.
    - Voices are mostly unintelligible sounds.
    - The player learns that attacks can be sensed by direction and timing before they can be understood.
+   - Because only Up exists, the player can follow the pressure without understanding it. This doubles as the tutorial and makes early discipline feel natural rather than explained.
 
 2. Adolescence
    - Left and Right attacks are added.
@@ -107,16 +124,18 @@ The game is one continuous run, not four separate levels. Life stages change per
    - Voices lose semantic clarity and return toward sound, direction, and rhythm.
    - The final challenge is not speed alone; it is staying centered while every learned bias competes for control.
 
+Runtime target: 4-6 minutes total. Each stage should last roughly 60-90 seconds, with the exact duration tuned for web playtesting.
+
 ## Narrative Treatment
 
 Avoid explicit psychology terminology during play. Do not explain "anchoring effect", "bias", "heuristic", or "cognitive distortion" in the main game.
 
-Use short voice/text fragments as atmospheric anchors:
+Use short Chinese voice/text fragments as atmospheric anchors:
 
-- Up: "You should...", "Listen.", "Be good.", "This is the rule."
-- Down: "Take care of this.", "They need you.", "Do not drop it."
-- Left: "Think again.", "Wait.", "Are you sure?", "Better not."
-- Right: "Now.", "Go.", "Do not miss it.", "Prove it."
+- Up: "你应该...", "听话。", "要乖。", "规矩就是这样。"
+- Down: "照顾好。", "他们需要你。", "别放下。", "这是你的责任。"
+- Left: "再想想。", "等等。", "你确定吗？", "还是算了。"
+- Right: "现在。", "快。", "别错过。", "证明自己。"
 
 These lines should feel like life pressure, not tutorial text.
 
@@ -124,7 +143,8 @@ End reveal:
 
 - Show a simple timeline of the run.
 - Show how each direction's parameter changed over time.
-- The final line can imply the meta layer without over-explaining: "The voices changed. The center remembered."
+- Show an objective attack timeline compared with the player's distorted ring/parameter timeline.
+- Final line: "声音变了。中心记得。"
 
 ## Visual Design
 
@@ -133,9 +153,10 @@ The screen is centered around a glowing core/player and a circular parry ring.
 Stable readability rules:
 
 - Attacks always move on a fixed cross: top, bottom, left, right.
-- Player drift and visual distortion may show bias, but attack geometry stays fixed.
+- Ring drift and visual distortion show bias, but attack geometry stays fixed.
 - Ring width visually matches the current parry window.
-- Attack speed changes must be visually legible.
+- Apparent attack speed changes must be visually legible.
+- Current drift direction must be visible at a glance. The ring should physically sit off-center, not only show a tiny status icon.
 
 Stage visual progression:
 
@@ -192,7 +213,7 @@ Data model:
 
 - Attack: direction, distance_to_center, speed, state.
 - Parameter state: up_level, down_level, left_level, right_level.
-- Player state: self_meter, drift_offset, centering_active, current_stage.
+- Player state: self_meter, ring_drift_offset, centering_active, current_stage, invulnerable_timer, whiff_lock_timer.
 - Run stats: hits/parries/perfects by direction, parameter history snapshots.
 
 ## Out Of Scope For MVP
@@ -211,7 +232,7 @@ Data model:
 The MVP is successful if:
 
 - A player can immediately understand that attacks come from four directions and must be parried at the ring.
-- The player can feel the consequences of repeated hits from different directions.
+- The player can feel that repeated hits pull the ring off-center and change later reads.
 - Self-centering is readable and meaningful.
 - The life progression changes perception without breaking input clarity.
 - The final result screen makes the player reflect on how past hits changed later difficulty.
@@ -219,10 +240,12 @@ The MVP is successful if:
 
 ## Risk Controls
 
-- If the four global parameters feel too complex, keep only Up, Left, and Right for the first playable build, then add Down.
+- First hour must validate Godot Web export in browser. If web export fails, pivot to desktop build plus recording rather than discovering export risk at the end.
+- If the four global parameters feel too complex, keep ring drift plus Left/Right timing effects for the first playable build, then add Up and Down.
 - If Space centering is hard to balance, make it a simple hold-to-center action with fixed meter cost.
 - If life-stage visual effects hurt readability, reduce them to vignette, blur, and ring/attack scale changes.
 - If voice/text content is too costly, use short text flashes and directional tones first.
+- If players do not notice parameter changes, exaggerate values rather than adding more explanation.
 
 ## Implementation Defaults
 
@@ -233,5 +256,15 @@ Use these defaults unless playtesting shows a clear problem:
 - Self Meter: 5 segments.
 - Normal parry: +1 Self segment.
 - Perfect parry: +2 Self segments and improve that direction's parameter by one level.
-- Space hold: consumes Self continuously while moving the player toward center.
+- Space hold: consumes Self continuously while moving the ring toward center.
+- Whiff lock: 0.18s.
+- Hit invulnerability: 0.65s.
+- No game over; always complete the life timeline.
 - End reveal: short text plus a simple parameter timeline showing how hits and perfect parries changed the run.
+
+## Stretch Ideas
+
+Only consider these after the MVP is playable in browser:
+
+- Warm non-attack voices that should be allowed into the core. If the player parries them reflexively, they lose Self. This tests the player's learned "everything incoming must be blocked" anchor.
+- Directional "submission" at max parameter level: if one direction reaches level 3 and stays there, some attacks from that direction may be auto-accepted without granting Self until the player perfect-parries or centers enough to break out.
