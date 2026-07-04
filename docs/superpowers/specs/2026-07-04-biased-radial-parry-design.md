@@ -24,6 +24,8 @@ The center is the player's self. Attacks arrive from four fixed directions, each
 
 The player is not trying to reject all pressure. A successful parry means hearing the pressure, identifying where it comes from, and not letting it move the player's center of judgment.
 
+The raw directions are input geometry, not the player-facing narrative label. In the interface and feedback, show social meanings such as "规训 / 权威", "责任 / 牵挂", "审慎 / 退缩", and "冲动 / 机会" instead of reducing the system to "上 / 下 / 左 / 右".
+
 ## Core Gameplay
 
 The game is a radial parry rhythm/action game.
@@ -115,9 +117,9 @@ The game is one continuous run, not four separate levels. Life stages change per
 
 1. Childhood
    - Only Up attacks appear.
-   - Screen starts nearly black.
-   - Attacks are large, blurry light masses.
-   - Voices are mostly unintelligible sounds.
+   - Vision should feel like closed eyes or half-open eyelids, not merely a black background.
+   - Attacks are huge, blurry light masses that become easier to place only as they approach the body.
+   - Voices are mostly unintelligible sounds; visible text should be garbled marks rather than readable Chinese words.
    - The player learns that attacks can be sensed by direction and timing before they can be understood.
    - Because only Up exists, the player can follow the pressure without understanding it. This doubles as the tutorial and makes early discipline feel natural rather than explained.
 
@@ -151,7 +153,7 @@ Avoid explicit psychology terminology during play. Do not explain "anchoring eff
 
 Use short Chinese voice/text fragments as atmospheric anchors:
 
-- Childhood: mostly muffled fragments such as "……", "嗡……", "嗯……", "（听不清）".
+- Childhood: garbled visible fragments such as "░░░", "▒▒▒", "≋≋≋", "⌁⌁⌁"; sound should be muffled, murmuring, and hard to parse.
 - Adolescence: short discipline, obedience, school, comparison, and caution fragments.
 - Youth/Midlife: clearer social, work, relationship, responsibility, risk, and opportunity fragments.
 - Old Age: semantic fragments fade back toward broken phrases and sound.
@@ -174,6 +176,7 @@ Stable readability rules:
 
 - Attacks always move on a fixed cross: top, bottom, left, right.
 - The player/core and parry ring drift together; attack geometry stays fixed.
+- Raw axes should remain legible as controls and geometry, but they should not be the main narrative labels.
 - Ring width visually matches the current parry window.
 - Apparent attack speed changes must be visually legible.
 - Current drift direction must be visible at a glance. The whole self should physically sit off-center, not only show a tiny status icon.
@@ -182,7 +185,7 @@ Stable readability rules:
 
 Stage visual progression:
 
-- Childhood: black screen, huge blurred light blobs, minimal UI.
+- Childhood: closed-eye or half-lidded occlusion, huge blurred light blobs, minimal UI, unreadable glyphs.
 - Adolescence: clearer edges, stronger color coding.
 - Youth/Midlife: crisp ring, clean timing feedback, strongest sense of agency.
 - Old Age: darkening vignette, softened edges, sounds more important again.
@@ -210,7 +213,7 @@ The same directional sound may become language-like in adolescence/youth and ret
 
 Perfect parry should have a clean resolving sound. Hit should produce a directional distortion plus parameter feedback.
 
-The MVP can use procedural tones instead of recorded assets, but it must not be silent. Childhood sounds should be muffled and low, so the stage feels like hearing through a covered ear.
+The MVP can use procedural tones instead of recorded assets, but it must not be silent. Childhood sounds should be muffled and low, so the stage feels like hearing through a covered ear. Incoming cues should grow louder and slightly higher as they approach, giving a simple Doppler-like sense of nearness.
 
 ## Technical Scope
 
@@ -260,8 +263,9 @@ The MVP is successful if:
 - Self-centering is readable and meaningful.
 - Warm voices make "parry everything" fail as a universal rule without feeling like a cheap trick.
 - Childhood should feel dark, blurred, and muffled; the words should not read like ordinary subtitles.
+- Childhood should feel like seeing through closed or half-open eyes, not only a dark background.
 - Voice/text fragments should appear from their direction of origin.
-- Each direction needs a distinct visual and audio identity.
+- Each direction needs a distinct visual and audio identity, and its visible label should preserve social meaning rather than only saying "up/down/left/right".
 - If drift becomes extreme, the player receives a clear warning and then Game Over if they do not recover.
 - The life progression changes perception without breaking input clarity.
 - The final result screen makes the player reflect on how past hits changed later difficulty.

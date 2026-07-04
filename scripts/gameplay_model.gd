@@ -13,6 +13,12 @@ const DIRECTION_VECTORS := {
 	DIR_LEFT: Vector2.LEFT,
 	DIR_RIGHT: Vector2.RIGHT,
 }
+const DIRECTION_SYMBOLS := {
+	DIR_UP: "规训 / 权威",
+	DIR_DOWN: "责任 / 牵挂",
+	DIR_LEFT: "审慎 / 退缩",
+	DIR_RIGHT: "冲动 / 机会",
+}
 
 const STAGE_NAMES := ["幼年", "少年", "青年", "老年"]
 const STAGE_DURATION := 60.0
@@ -46,7 +52,7 @@ const CENTERING_MULTIPLIERS := [1.0, 0.8, 0.6, 0.4]
 const RING_WIDTH_MULTIPLIERS := [1.0, 0.85, 0.70, 0.55]
 const SPEED_MULTIPLIERS := [1.0, 1.15, 1.30, 1.50]
 
-const MUFFLED_VOICES := ["……", "嗡……", "嗯……", "（听不清）"]
+const MUFFLED_VOICES := ["░░░", "▒▒▒", "≋≋≋", "⌁⌁⌁"]
 const VOICES_BY_STAGE := [
 	{
 		DIR_UP: MUFFLED_VOICES,
@@ -284,6 +290,23 @@ func direction_vector(direction: String) -> Vector2:
 
 func is_muffled_voice(voice: String) -> bool:
 	return MUFFLED_VOICES.has(voice)
+
+
+func is_garbled_voice(voice: String) -> bool:
+	return MUFFLED_VOICES.has(voice)
+
+
+func get_direction_symbol(direction: String) -> String:
+	return DIRECTION_SYMBOLS[direction]
+
+
+func get_approach_intensity(distance: float) -> float:
+	var normalized := 1.0 - ((distance - CORE_RADIUS) / (SPAWN_DISTANCE - CORE_RADIUS))
+	return clampf(normalized, 0.0, 1.0)
+
+
+func get_approach_pitch_scale(distance: float) -> float:
+	return lerpf(0.72, 1.22, get_approach_intensity(distance))
 
 
 func get_drift_warning() -> Dictionary:

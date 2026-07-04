@@ -20,7 +20,10 @@ func _run_tests() -> void:
 	_test_accepting_warm_voice_repairs_drift()
 	_test_parrying_warm_voice_rejects_it()
 	_test_childhood_voice_is_muffled()
+	_test_childhood_voice_is_garbled_not_readable()
 	_test_stage_changes_direction_voice_content()
+	_test_direction_symbols_are_semantic_not_raw_axes()
+	_test_approach_audio_gets_stronger_and_higher_near_core()
 	_test_drift_warning_reports_dominant_direction()
 	_test_excessive_drift_causes_game_over()
 	_test_game_over_during_attack_update_does_not_double_remove()
@@ -117,6 +120,17 @@ func _test_childhood_voice_is_muffled() -> void:
 	_expect_true(model.is_muffled_voice(attack.voice), "childhood voices should be muffled instead of readable social text")
 
 
+func _test_childhood_voice_is_garbled_not_readable() -> void:
+	var model = GameplayModel.new()
+	model.set_stage_index(0)
+
+	var attack = model.spawn_attack(GameplayModel.DIR_UP)
+
+	_expect_true(model.is_garbled_voice(attack.voice), "childhood visible voice should be garbled marks")
+	_expect_true(not attack.voice.contains("听"), "childhood visible voice should not contain readable Chinese instruction text")
+	_expect_true(not attack.voice.contains("嗯"), "childhood visible voice should not be a readable onomatopoeia")
+
+
 func _test_stage_changes_direction_voice_content() -> void:
 	var model = GameplayModel.new()
 	model.set_stage_index(1)
@@ -126,6 +140,25 @@ func _test_stage_changes_direction_voice_content() -> void:
 
 	_expect_true(adolescent_attack.voice != adult_attack.voice, "the same direction should use different words in different stages")
 	_expect_true(not model.is_muffled_voice(adult_attack.voice), "adult direction voice should be readable")
+
+
+func _test_direction_symbols_are_semantic_not_raw_axes() -> void:
+	var model = GameplayModel.new()
+
+	_expect_equal(model.get_direction_symbol(GameplayModel.DIR_UP), "规训 / 权威", "Up should be represented as discipline or authority")
+	_expect_equal(model.get_direction_symbol(GameplayModel.DIR_DOWN), "责任 / 牵挂", "Down should be represented as responsibility or care")
+	_expect_equal(model.get_direction_symbol(GameplayModel.DIR_LEFT), "审慎 / 退缩", "Left should be represented as caution or withdrawal")
+	_expect_equal(model.get_direction_symbol(GameplayModel.DIR_RIGHT), "冲动 / 机会", "Right should be represented as impulse or opportunity")
+	_expect_true(not model.get_direction_symbol(GameplayModel.DIR_UP).contains("上"), "direction symbol should not collapse into raw axis naming")
+
+
+func _test_approach_audio_gets_stronger_and_higher_near_core() -> void:
+	var model = GameplayModel.new()
+	var far_distance := GameplayModel.SPAWN_DISTANCE
+	var near_distance := GameplayModel.CORE_RADIUS + 12.0
+
+	_expect_true(model.get_approach_intensity(near_distance) > model.get_approach_intensity(far_distance), "approach audio should grow louder near the core")
+	_expect_true(model.get_approach_pitch_scale(near_distance) > model.get_approach_pitch_scale(far_distance), "approach audio should rise in pitch near the core")
 
 
 func _test_drift_warning_reports_dominant_direction() -> void:
