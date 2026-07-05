@@ -5,10 +5,13 @@ const ENDING_LINE := "不要忘记你从哪里来\n不要忘记你要到哪里�
 
 var model = DrivingModel.new()
 var time_alive := 0.0
+var enable_audio := true
 var audio_player: AudioStreamPlayer
 var audio_playback: AudioStreamGeneratorPlayback
 var finish_sound_played := false
 var crash_sound_played := false
+var engine_phase := 0.0
+var rumble_phase := 0.0
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _process(delta: float) -> void:
 		finish_sound_played = true
 		_play_flatline()
 
+	_push_engine_audio(delta)
 	queue_redraw()
 
 
@@ -43,28 +47,34 @@ func _draw() -> void:
 	var size = get_viewport_rect().size
 	var progress = model.get_progress()
 	var focus = model.get_camera_focus()
+	var camera_distance = model.get_camera_distance()
 	_draw_world(size, progress, focus)
 	_draw_star(size, progress, focus)
-	_draw_road(size, progress, focus)
+	_draw_road(size, progress, focus, camera_distance)
 	_draw_car(size, focus)
 	_draw_state_overlay(size)
 
 
 func _draw_world(size: Vector2, progress: float, focus: float) -> void:
-	var sky_start = Color(0.035, 0.038, 0.042)
-	var sky_mid = Color(0.13, 0.16, 0.17)
-	var sky_final = Color(0.03, 0.035, 0.045)
+	var sky_start = Color(0.028, 0.028, 0.03)
+	var sky_mid = Color(0.12, 0.15, 0.14)
+	var sky_final = Color(0.026, 0.028, 0.038)
 	var sky = sky_start.lerp(sky_mid, smoothstep(0.05, 0.5, progress)).lerp(sky_final, smoothstep(0.72, 1.0, progress))
 	draw_rect(Rect2(Vector2.ZERO, size), sky)
 
 	var horizon = _horizon_y(size, focus)
-	var ground = Color(0.08, 0.09, 0.08).lerp(Color(0.13, 0.17, 0.11), smoothstep(0.1, 0.5, progress))
+	var ground = Color(0.075, 0.075, 0.072).lerp(Color(0.12, 0.16, 0.10), smoothstep(0.1, 0.5, progress))
 	draw_rect(Rect2(Vector2(0, horizon), Vector2(size.x, size.y - horizon)), ground)
+
+	var complexity = model.get_road_complexity_at_progress(progress)
+	if complexity > 0.02:
+		_draw_branch_noise(size, horizon, complexity)
 
 	if progress > 0.5:
 		var stadium_alpha = smoothstep(0.5, 0.78, progress)
 		var stand_color = Color(0.2, 0.2, 0.22, stadium_alpha)
 		draw_rect(Rect2(Vector2(0, horizon - 28), Vector2(size.x, 56)), stand_color)
+		draw_line(Vector2(0, horizon + 12), Vector2(size.x, horizon + 12), Color(0.65, 0.62, 0.52, stadium_alpha * 0.55), 3.0)
 		for i in range(64):
 			var x = fmod(float(i) * 37.0 + time_alive * 20.0, size.x)
 			var c = Color(0.55, 0.5, 0.45, stadium_alpha * 0.55)
@@ -90,7 +100,7 @@ func _draw_star(size: Vector2, progress: float, focus: float) -> void:
 	draw_line(pos + Vector2(0, -arm), pos + Vector2(0, arm), Color(1.0, 0.98, 0.78, brightness), 2.0)
 
 
-func _draw_road(size: Vector2, progress: float, focus: float) -> void:
+func _draw_road(size: Vector2, progress: float, focus: float, camera_distance: float) -> void:
 	var horizon = _horizon_y(size, focus)
 	var segments = 42
 	var prev_left := Vector2.ZERO
@@ -100,8 +110,9 @@ func _draw_road(size: Vector2, progress: float, focus: float) -> void:
 		var t = float(i) / float(segments)
 		var near = 1.0 - t
 		var d = model.distance + t * 2450.0
-		var y = horizon + pow(near, 1.72) * (size.y - horizon + 110.0)
-		var road_width = lerpf(42.0, size.x * 0.78, pow(near, 1.18))
+		var y = horizon + pow(near, lerpf(1.82, 1.38, focus)) * (size.y - horizon + 150.0)
+		var near_width = size.x * lerpf(0.78, 1.12, 1.0 - camera_distance)
+		var road_width = lerpf(38.0, near_width, pow(near, lerpf(1.2, 0.92, focus)))
 		var center_offset = (model.get_road_center_at(d) - model.car_x) * road_width * (0.55 + near * 0.55)
 		var center = Vector2(size.x * 0.5 + center_offset, y)
 		var left = center + Vector2(-road_width * 0.5, 0)
@@ -109,7 +120,7 @@ func _draw_road(size: Vector2, progress: float, focus: float) -> void:
 
 		if i < segments:
 			var stripe = int((d / 180.0)) % 2 == 0
-			var road_color = Color(0.11, 0.11, 0.11).lerp(Color(0.19, 0.18, 0.16), smoothstep(0.16, 0.72, progress))
+			var road_color = Color(0.105, 0.105, 0.102).lerp(Color(0.18, 0.17, 0.15), smoothstep(0.16, 0.72, progress))
 			if stripe:
 				road_color = road_color.lightened(0.035)
 			draw_colored_polygon(PackedVector2Array([left, right, prev_right, prev_left]), road_color)
@@ -123,23 +134,35 @@ func _draw_road(size: Vector2, progress: float, focus: float) -> void:
 
 
 func _draw_car(size: Vector2, focus: float) -> void:
-	var car_alpha = 1.0 - smoothstep(0.34, 0.9, focus)
-	if car_alpha <= 0.02:
-		return
-	var base = Vector2(size.x * 0.5, size.y - 92.0)
-	var car_w = lerpf(92.0, 34.0, focus)
-	var car_h = lerpf(58.0, 18.0, focus)
-	var body = Color(0.08, 0.08, 0.08, car_alpha)
-	var edge = Color(0.82, 0.78, 0.62, car_alpha * 0.65)
-	draw_colored_polygon(PackedVector2Array([
-		base + Vector2(-car_w * 0.5, car_h * 0.2),
-		base + Vector2(-car_w * 0.25, -car_h * 0.45),
-		base + Vector2(car_w * 0.25, -car_h * 0.45),
-		base + Vector2(car_w * 0.5, car_h * 0.2),
-		base + Vector2(car_w * 0.32, car_h * 0.48),
-		base + Vector2(-car_w * 0.32, car_h * 0.48),
-	]), body)
-	draw_line(base + Vector2(-car_w * 0.42, car_h * 0.25), base + Vector2(car_w * 0.42, car_h * 0.25), edge, 2.0)
+	var third_person_alpha = 1.0 - smoothstep(0.42, 0.72, focus)
+	if third_person_alpha > 0.02:
+		var base = Vector2(size.x * 0.5, size.y - lerpf(88.0, 122.0, focus))
+		var car_w = lerpf(96.0, 122.0, focus)
+		var car_h = lerpf(58.0, 70.0, focus)
+		var body = Color(0.075, 0.072, 0.066, third_person_alpha)
+		var edge = Color(0.82, 0.78, 0.62, third_person_alpha * 0.65)
+		draw_colored_polygon(PackedVector2Array([
+			base + Vector2(-car_w * 0.5, car_h * 0.2),
+			base + Vector2(-car_w * 0.25, -car_h * 0.45),
+			base + Vector2(car_w * 0.25, -car_h * 0.45),
+			base + Vector2(car_w * 0.5, car_h * 0.2),
+			base + Vector2(car_w * 0.32, car_h * 0.48),
+			base + Vector2(-car_w * 0.32, car_h * 0.48),
+		]), body)
+		draw_line(base + Vector2(-car_w * 0.42, car_h * 0.25), base + Vector2(car_w * 0.42, car_h * 0.25), edge, 2.0)
+
+	var hood_alpha = smoothstep(0.36, 0.76, focus)
+	if hood_alpha > 0.02:
+		var hood_h = lerpf(96.0, 170.0, hood_alpha)
+		var hood_w = lerpf(size.x * 0.56, size.x * 0.94, hood_alpha)
+		var y = size.y - hood_h * 0.62
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(size.x * 0.5 - hood_w * 0.5, size.y),
+			Vector2(size.x * 0.5 - hood_w * 0.2, y),
+			Vector2(size.x * 0.5 + hood_w * 0.2, y),
+			Vector2(size.x * 0.5 + hood_w * 0.5, size.y),
+		]), Color(0.035, 0.034, 0.032, hood_alpha * 0.92))
+		draw_line(Vector2(size.x * 0.5, y + 12.0), Vector2(size.x * 0.5, size.y), Color(0.8, 0.76, 0.58, hood_alpha * 0.32), 2.0)
 
 
 func _draw_state_overlay(size: Vector2) -> void:
@@ -170,11 +193,24 @@ func _draw_center_text(size: Vector2, text: String, color: Color, font_size: int
 
 
 func _horizon_y(size: Vector2, focus: float) -> float:
-	return lerpf(size.y * 0.42, size.y * 0.34, focus)
+	return lerpf(size.y * 0.42, size.y * 0.38, focus)
+
+
+func _draw_branch_noise(size: Vector2, horizon: float, complexity: float) -> void:
+	for side in [-1.0, 1.0]:
+		for i in range(3):
+			var start_x = size.x * 0.5 + side * (40.0 + float(i) * 24.0)
+			var end_x = size.x * 0.5 + side * (size.x * (0.28 + float(i) * 0.12))
+			var y0 = horizon + 28.0 + float(i) * 20.0
+			var y1 = horizon + 220.0 + float(i) * 64.0
+			var width = 26.0 + float(i) * 18.0
+			var branch_alpha = complexity * (0.2 - float(i) * 0.032)
+			draw_line(Vector2(start_x, y0), Vector2(end_x, y1), Color(0.12, 0.12, 0.115, branch_alpha), width)
+			draw_line(Vector2(start_x, y0), Vector2(end_x, y1), Color(0.72, 0.68, 0.52, complexity * 0.16), 2.0)
 
 
 func _setup_audio() -> void:
-	if DisplayServer.get_name() == "headless":
+	if not enable_audio or DisplayServer.get_name() == "headless":
 		return
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = 22050.0
@@ -200,3 +236,27 @@ func _play_tone(freq: float, duration: float, volume: float) -> void:
 
 func _play_flatline() -> void:
 	_play_tone(880.0, 1.8, 0.18)
+
+
+func _push_engine_audio(delta: float) -> void:
+	if audio_playback == null:
+		return
+	var frames_needed = audio_playback.get_frames_available()
+	if frames_needed <= 0:
+		return
+	var rate = 22050.0
+	var progress = model.get_progress()
+	var speed_ratio = clampf(model.speed / model.MAX_SPEED, 0.0, 1.0)
+	var danger = model.get_danger()
+	var volume = 0.015 + speed_ratio * 0.045
+	if model.is_crashed() or model.is_finished():
+		volume *= 0.16
+	for i in range(min(frames_needed, int(rate * delta) + 512)):
+		engine_phase = fmod(engine_phase + (52.0 + speed_ratio * 95.0) / rate, 1.0)
+		rumble_phase = fmod(rumble_phase + (9.0 + speed_ratio * 22.0) / rate, 1.0)
+		var engine = sin(TAU * engine_phase) * volume
+		var rumble = sin(TAU * rumble_phase) * volume * 0.55
+		var crowd = sin(TAU * (engine_phase * 3.7 + progress * 0.2)) * smoothstep(0.55, 0.9, progress) * 0.018
+		var warning = sin(TAU * engine_phase * 5.0) * danger * danger * 0.02
+		var sample = engine + rumble + crowd + warning
+		audio_playback.push_frame(Vector2(sample, sample))

@@ -3,8 +3,9 @@ extends SceneTree
 const OUT_DIR := "/Users/haodong/Documents/GitHub/2026_gamejam_CiGA/round2/builds/visual_evidence"
 const CAPTURES := [
 	{"name": "01_start.png", "progress": 0.0, "ending": false},
-	{"name": "02_final_race.png", "progress": 0.86, "ending": false},
-	{"name": "03_ending_text.png", "progress": 1.0, "ending": true},
+	{"name": "02_growth_forks.png", "progress": 0.36, "ending": false},
+	{"name": "03_final_race.png", "progress": 0.86, "ending": false},
+	{"name": "04_ending_text.png", "progress": 1.0, "ending": true},
 ]
 
 var scene: Node
@@ -16,6 +17,7 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
 	root.size = Vector2i(1280, 720)
 	scene = load("res://scenes/Main.tscn").instantiate()
+	scene.enable_audio = false
 	root.add_child(scene)
 
 
@@ -30,7 +32,7 @@ func _process(_delta: float) -> bool:
 		if index >= CAPTURES.size():
 			print("Round2 smoke captures written.")
 			root.remove_child(scene)
-			scene.queue_free()
+			scene.free()
 			quit(0)
 	return false
 

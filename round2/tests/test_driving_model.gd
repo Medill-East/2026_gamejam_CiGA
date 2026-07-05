@@ -18,7 +18,10 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_steering_changes_lateral_position()
+	_test_steering_has_weight_and_momentum()
 	_test_star_brightens_continuously_with_progress()
+	_test_camera_moves_closer_with_progress()
+	_test_road_complexity_expands_then_resolves()
 	_test_off_track_crashes_and_freezes_progress()
 	_test_autopilot_can_reach_finish_and_ending()
 
@@ -32,6 +35,22 @@ func _test_steering_changes_lateral_position() -> void:
 	_assert_true(model.car_x > start_x + 0.04, "right steering should move the car right")
 
 
+func _test_steering_has_weight_and_momentum() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	for i in range(6):
+		model.tick(1.0 / 60.0, 1.0)
+	_assert_true(model.car_x < 0.08, "heavy steering should not instantly translate the car")
+	var before_release = model.car_x
+	for i in range(36):
+		model.tick(1.0 / 60.0, 1.0)
+	_assert_true(model.car_x > before_release + 0.18, "sustained steering should build lateral motion")
+	var before_coast = model.car_x
+	for i in range(8):
+		model.tick(1.0 / 60.0, 0.0)
+	_assert_true(model.car_x > before_coast + 0.015, "release should keep a short lateral drift")
+
+
 func _test_star_brightens_continuously_with_progress() -> void:
 	var model = DrivingModel.new()
 	model.reset()
@@ -43,6 +62,23 @@ func _test_star_brightens_continuously_with_progress() -> void:
 	var before = model.sample_at_progress(0.249).star_brightness
 	var after = model.sample_at_progress(0.251).star_brightness
 	_assert_true(absf(after - before) < 0.015, "star brightness should not jump at stage boundaries")
+
+
+func _test_camera_moves_closer_with_progress() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	var early = model.sample_at_progress(0.1).camera_distance
+	var late = model.sample_at_progress(0.86).camera_distance
+	_assert_true(early > 0.78, "early camera should stay behind the car")
+	_assert_true(late < 0.46, "late camera should move closer instead of farther away")
+
+
+func _test_road_complexity_expands_then_resolves() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	_assert_true(model.get_road_complexity_at_progress(0.08) < 0.1, "origin road should be plain")
+	_assert_true(model.get_road_complexity_at_progress(0.36) > 0.7, "growth should expose tangled forks")
+	_assert_true(model.get_road_complexity_at_progress(0.68) < 0.35, "stadium road should resolve back into one track")
 
 
 func _test_off_track_crashes_and_freezes_progress() -> void:
