@@ -105,7 +105,7 @@ func get_camera_focus() -> float:
 
 
 func get_camera_distance() -> float:
-	return lerpf(1.0, 0.32, get_camera_focus())
+	return lerpf(1.0, 0.22, get_camera_focus())
 
 
 func get_road_complexity_at_progress(progress: float) -> float:
@@ -120,27 +120,27 @@ func get_stage_profile_at_progress(progress: float) -> Dictionary:
 		return {
 			"environment": "wilderness",
 			"branch_count": 1,
-			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
 			"color_saturation": 0.08,
 		}
 	if p < 0.52:
 		return {
 			"environment": "wilderness_forks",
 			"branch_count": 5,
-			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
 			"color_saturation": 0.28,
 		}
 	if p < 0.78:
 		return {
 			"environment": "stadium",
 			"branch_count": 1,
-			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
 			"color_saturation": 0.52,
 		}
 	return {
 		"environment": "final",
 		"branch_count": 1,
-		"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+		"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
 		"color_saturation": 0.82,
 	}
 
@@ -215,7 +215,7 @@ func sample_at_progress(progress: float) -> Dictionary:
 	return {
 		"star_brightness": _star_brightness_for_progress(p),
 		"camera_focus": smoothstep(0.08, 0.86, p),
-		"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+		"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
 		"road_complexity": get_road_complexity_at_progress(p),
 		"stage_profile": get_stage_profile_at_progress(p),
 		"stage_index": _stage_index_for_progress(p),

@@ -14,9 +14,9 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Status:** first complete vertical slice implemented and steering/arc repair pass applied. It now
   uses car-like steering (front wheel angle → vehicle heading → lateral motion), visible wheels,
   staged road presentation (wilderness traces → fork noise → stadium/final track → finish gate),
-  speed ramp, continuous camera push-in, continuous North Star brightening, origin-shadow replay in
-  the final sprint, crash/restart, finish state, white-screen ending text, generated engine/rumble/
-  crowd audio, and Web export.
+  speed ramp, stronger continuous camera push-in, continuous North Star brightening, origin-shadow
+  replay in the final sprint, crash/restart, finish state, white-screen ending text, generated
+  engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -29,9 +29,9 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
   ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
 - **Needs human feel-check:** whether the heading-based steering now feels like driving a car rather
-  than moving a sprite, whether the camera push-in is perceptible over a full run, whether fork noise
-  is readable without becoming unfair, whether engine audio is audible enough in Web, and whether
-  star + shadow together read as destination + origin anchors during play.
+  than moving a sprite, whether the stronger camera push-in is perceptible over a full run, whether
+  fork noise is readable without becoming unfair, whether engine audio is audible enough in Web, and
+  whether star + shadow together read as destination + origin anchors during play.
 
 ---
 
@@ -86,5 +86,12 @@ earlier line. Rendering now draws that shadow as a translucent previous car besi
 moving toward the same star and finish. Added model tests proving samples are recorded and the
 shadow becomes visible in the final sprint. Evidence remains:
 `round2/builds/visual_evidence/04_final_race.png`.
+
+### 5. Steering readability polish — 2026-07-05
+After the first car-control repair, the model was correct but the live feel still risked reading as
+lateral camera drift. Strengthened the visible steering cues: wheel and body outlines are brighter,
+road yaw reacts more strongly to vehicle heading, the hood/cockpit view shows a steering mark, and
+the final camera distance moves closer. Evidence screenshot `02_turning_car.png` now shows the car
+body and wheels angled against a yawing road rather than a flat horizontal bar.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->
