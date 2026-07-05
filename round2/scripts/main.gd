@@ -153,14 +153,21 @@ func _draw_star(size: Vector2, progress: float, focus: float, zoom: float) -> vo
 	var pos = _world_to_screen(model.get_star_world_position(), size, zoom)
 	pos.y = clampf(pos.y - 86.0, 42.0, _horizon_y(size, focus) - 22.0)
 	pos.x = clampf(pos.x, 70.0, size.x - 70.0)
-	var glow = 18.0 + 62.0 * brightness
-	draw_circle(pos, glow, Color(1.0, 0.96, 0.68, brightness * 0.12))
-	draw_circle(pos, 4.0 + 7.0 * brightness, Color(1.0, 0.98, 0.78, brightness))
-	var arm = 8.0 + 22.0 * brightness
-	draw_line(pos + Vector2(-arm, 0), pos + Vector2(arm, 0), Color(1.0, 0.98, 0.78, brightness), 2.0)
-	draw_line(pos + Vector2(0, -arm), pos + Vector2(0, arm), Color(1.0, 0.98, 0.78, brightness), 2.0)
+	# A warm distant light you steer toward — not a targeting reticle.
+	var warm = Color(1.0, 0.93, 0.66)
+	var glow = 24.0 + 120.0 * brightness
+	draw_circle(pos, glow * 1.6, Color(warm.r, warm.g, warm.b, brightness * 0.05))
+	draw_circle(pos, glow, Color(warm.r, warm.g, warm.b, brightness * 0.10))
+	draw_circle(pos, glow * 0.45, Color(warm.r, warm.g, warm.b, brightness * 0.20))
+	# faint diagonal twinkle (an X, so it reads as a star sparkle, never a crosshair)
+	var ray = (10.0 + 40.0 * brightness) * 0.7
+	var tw = Color(warm.r, warm.g, warm.b, brightness * 0.22)
+	draw_line(pos + Vector2(-ray, -ray), pos + Vector2(ray, ray), tw, 1.5)
+	draw_line(pos + Vector2(-ray, ray), pos + Vector2(ray, -ray), tw, 1.5)
+	# hot core
+	draw_circle(pos, 3.0 + 8.0 * brightness, Color(1.0, 0.99, 0.9, brightness))
 	if progress < 0.22:
-		draw_circle(pos, glow * 1.8, Color(1.0, 0.96, 0.68, brightness * 0.035))
+		draw_circle(pos, glow * 1.8, Color(warm.r, warm.g, warm.b, brightness * 0.03))
 
 
 func _draw_roads(size: Vector2, progress: float, focus: float, zoom: float) -> void:
@@ -451,7 +458,7 @@ func _draw_state_overlay(size: Vector2) -> void:
 
 	if model.is_finished():
 		var white = maxf(0.18, smoothstep(0.0, 4.2, model.ending_time))
-		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, white))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.99, 0.95, white))
 		if model.ending_time > 3.2:
 			_draw_center_text(size, ENDING_LINE, Color(0.02, 0.02, 0.02, white), 34)
 		return

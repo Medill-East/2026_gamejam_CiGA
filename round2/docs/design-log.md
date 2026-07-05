@@ -27,9 +27,11 @@ Claude owns the verified tree-state line. 无涘 = director.
   origin-shadow replay in the final sprint, crash/restart, finish state, final-stage heartbeat +
   crowd audio swell, white fade, flatline tone, ending text, generated engine/rumble/crowd audio, and
   Web export.
-- **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
-  (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
-  `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
+- **Tree state (2026-07-05):** **GREEN — Claude-verified.** Claude took over implementation (codex out
+  of quota) and reverted an external-model working-tree mess back to `be65d2a` (stashed, recoverable).
+  All four gates re-run and pass: `round2/tests/run_checks.sh`, windowed
+  `round2/tests/capture_smoke.gd`, `round2/tests/run_export_check.sh`, `git diff --check`. Web export
+  produces a 37MB wasm + shell. Committed as a clean checkpoint.
 - **Verification backbone:** `round2/tests/run_checks.sh` covers model + presentation + parse safety;
   `round2/tests/run_export_check.sh` proves Web artifacts; `round2/tests/capture_smoke.gd` writes
   lightweight evidence PNGs for start / turning car / growth forks / final race / ending.
@@ -191,5 +193,19 @@ simple arena gate so the field-to-track change is not only side rails. Evidence 
 `round2/builds/visual_evidence/01_start.png`,
 `round2/builds/visual_evidence/04_final_race.png`,
 `round2/builds/visual_evidence/05_ending_text.png`.
+
+### 13. Claude takeover — North Star + ending polish — 2026-07-05
+Codex ran out of quota; an external model then made an unverifiable mess in the working tree. Claude
+(gate role) reverted it by stashing the two dirtied scripts back to `be65d2a`, confirmed the reverted
+build still passes all four gates + Web export (the shippable safety net), then — with ~1h to
+submission and director discretion ("你随意吧") — made two low-risk, screenshot-verified visual wins:
+- **North Star** redrawn from a `⊕` targeting reticle into a warm layered glow + diagonal twinkle + hot
+  core that grows with brightness (`_draw_star`), so it reads as a distant light you steer toward.
+- **Ending** whiteout warmed from clinical `(1,1,1)` to `(1.0,0.99,0.95)`; fixed `capture_smoke` to
+  freeze the ending at `ending_time=4.0` so the payload line renders in evidence — confirmed the
+  black-on-warm-white "不要忘记你从哪里来 / 不要忘记你要到哪里去" lands.
+Feel / pacing / audio were deliberately NOT touched — they can't be screenshot-verified, and the rule
+under deadline was do-not-break-the-shippable-build. Evidence:
+`round2/builds/visual_evidence/04_final_race.png`, `round2/builds/visual_evidence/05_ending_text.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

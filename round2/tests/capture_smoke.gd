@@ -44,7 +44,7 @@ func _stage_capture() -> void:
 	var lateral = float(capture.lateral) if capture.has("lateral") else 0.0
 	scene.model.place_on_primary_path(float(capture.progress), lateral)
 	scene.model.finished = bool(capture.ending)
-	scene.model.ending_time = 2.4 if bool(capture.ending) else 0.0
+	scene.model.ending_time = 4.0 if bool(capture.ending) else 0.0
 	scene.camera_angle = scene.model.heading_angle
 	scene.camera_pos = scene.model.car_pos
 	_seed_shadow_samples()
