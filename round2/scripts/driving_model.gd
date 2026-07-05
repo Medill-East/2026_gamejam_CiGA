@@ -1,18 +1,18 @@
 extends RefCounted
 
-const FINISH_DISTANCE := 7200.0
-const START_SPEED := 135.0
-const MAX_SPEED := 430.0
-const ROAD_HALF_WIDTH := 118.0
-const CRASH_MARGIN := 34.0
-const MAX_STEER_ANGLE := 0.64
-const STEER_RATE := 3.6
-const STEER_RETURN_RATE := 5.0
-const WHEELBASE := 245.0
-const ACCELERATION := 105.0
+const FINISH_DISTANCE := 17000.0
+const START_SPEED := 120.0
+const MAX_SPEED := 345.0
+const ROAD_HALF_WIDTH := 128.0
+const CRASH_MARGIN := 40.0
+const MAX_STEER_ANGLE := 0.58
+const STEER_RATE := 2.65
+const STEER_RETURN_RATE := 3.2
+const WHEELBASE := 310.0
+const ACCELERATION := 62.0
 const BRAKE_FORCE := 270.0
-const ROAD_ALIGN_RATE := 0.22
-const GHOST_SAMPLE_SPACING := 180.0
+const ROAD_ALIGN_RATE := 0.16
+const GHOST_SAMPLE_SPACING := 260.0
 
 var distance := 0.0
 var speed := START_SPEED
@@ -193,57 +193,91 @@ func get_stage_profile_at_progress(progress: float) -> Dictionary:
 
 
 func get_road_paths() -> Array[Dictionary]:
+	var f = FINISH_DISTANCE
 	return [
 		{
 			"id": 0,
 			"width": ROAD_HALF_WIDTH,
 			"points": PackedVector2Array([
-				Vector2(0.0, -620.0),
-				Vector2(0.0, 880.0),
-				Vector2(-42.0, 1280.0),
-				Vector2(36.0, 1700.0),
-				Vector2(150.0, 2360.0),
-				Vector2(-90.0, 3050.0),
-				Vector2(0.0, 3540.0),
-				Vector2(-175.0, 4200.0),
-				Vector2(185.0, 4860.0),
-				Vector2(0.0, 5550.0),
-				Vector2(0.0, FINISH_DISTANCE),
+				Vector2(0.0, -900.0),
+				Vector2(0.0, f * 0.17),
+				Vector2(-90.0, f * 0.25),
+				Vector2(160.0, f * 0.34),
+				Vector2(-140.0, f * 0.45),
+				Vector2(0.0, f * 0.56),
+				Vector2(-210.0, f * 0.66),
+				Vector2(190.0, f * 0.76),
+				Vector2(0.0, f * 0.84),
+				Vector2(0.0, f),
 			]),
 		},
 		{
 			"id": -1,
-			"width": 104.0,
+			"width": 112.0,
 			"points": PackedVector2Array([
-				Vector2(0.0, 1220.0),
-				Vector2(-430.0, 1620.0),
-				Vector2(-720.0, 2150.0),
-				Vector2(-520.0, 2860.0),
-				Vector2(0.0, 3540.0),
+				Vector2(0.0, f * 0.18),
+				Vector2(-520.0, f * 0.24),
+				Vector2(-920.0, f * 0.33),
+				Vector2(-780.0, f * 0.45),
+				Vector2(-360.0, f * 0.52),
+				Vector2(0.0, f * 0.60),
 			]),
 		},
 		{
 			"id": 1,
-			"width": 104.0,
+			"width": 112.0,
 			"points": PackedVector2Array([
-				Vector2(0.0, 1300.0),
-				Vector2(430.0, 1710.0),
-				Vector2(760.0, 2320.0),
-				Vector2(500.0, 2940.0),
-				Vector2(0.0, 3540.0),
+				Vector2(0.0, f * 0.19),
+				Vector2(520.0, f * 0.26),
+				Vector2(940.0, f * 0.35),
+				Vector2(760.0, f * 0.45),
+				Vector2(300.0, f * 0.53),
+				Vector2(0.0, f * 0.60),
 			]),
 		},
 		{
 			"id": 2,
-			"width": 92.0,
+			"width": 94.0,
 			"points": PackedVector2Array([
-				Vector2(-460.0, 2290.0),
-				Vector2(-330.0, 1840.0),
-				Vector2(130.0, 1760.0),
-				Vector2(510.0, 2150.0),
-				Vector2(360.0, 2750.0),
-				Vector2(-90.0, 2910.0),
-				Vector2(-460.0, 2290.0),
+				Vector2(-470.0, f * 0.35),
+				Vector2(-720.0, f * 0.28),
+				Vector2(-360.0, f * 0.22),
+				Vector2(250.0, f * 0.25),
+				Vector2(640.0, f * 0.36),
+				Vector2(360.0, f * 0.48),
+				Vector2(-230.0, f * 0.49),
+				Vector2(-470.0, f * 0.35),
+			]),
+		},
+		{
+			"id": 4,
+			"width": 94.0,
+			"points": PackedVector2Array([
+				Vector2(360.0, f * 0.48),
+				Vector2(220.0, f * 0.53),
+				Vector2(0.0, f * 0.60),
+			]),
+		},
+		{
+			"id": -2,
+			"width": 100.0,
+			"points": PackedVector2Array([
+				Vector2(-360.0, f * 0.30),
+				Vector2(-1180.0, f * 0.39),
+				Vector2(-1280.0, f * 0.49),
+				Vector2(-640.0, f * 0.55),
+				Vector2(0.0, f * 0.60),
+			]),
+		},
+		{
+			"id": 3,
+			"width": 100.0,
+			"points": PackedVector2Array([
+				Vector2(330.0, f * 0.31),
+				Vector2(1160.0, f * 0.39),
+				Vector2(1200.0, f * 0.48),
+				Vector2(590.0, f * 0.55),
+				Vector2(0.0, f * 0.60),
 			]),
 		},
 	]
@@ -421,7 +455,7 @@ func _forward_vector() -> Vector2:
 
 
 func _star_brightness_for_progress(progress: float) -> float:
-	return clampf(0.015 + 0.985 * pow(clampf(progress, 0.0, 1.0), 1.22), 0.015, 1.0)
+	return clampf(0.015 + 0.985 * clampf(progress, 0.0, 1.0), 0.015, 1.0)
 
 
 func _camera_distance_for_progress(progress: float) -> float:

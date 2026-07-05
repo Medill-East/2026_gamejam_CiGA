@@ -21,7 +21,9 @@ func _run() -> void:
 	_test_steering_rotates_heading_before_large_lateral_motion()
 	_test_releasing_steer_recenters_the_wheel()
 	_test_road_network_has_drivable_forks_and_loop()
+	_test_branch_roads_converge_before_stadium()
 	_test_nearest_road_uses_side_branch()
+	_test_run_lasts_at_least_one_minute()
 	_test_star_brightens_continuously_with_progress()
 	_test_camera_moves_closer_with_progress()
 	_test_stage_profiles_match_north_star_arc()
@@ -66,7 +68,7 @@ func _test_releasing_steer_recenters_the_wheel() -> void:
 func _test_road_network_has_drivable_forks_and_loop() -> void:
 	var model = DrivingModel.new()
 	var paths = model.get_road_paths()
-	_assert_true(paths.size() >= 4, "growth stage should have several real road paths, not decorative fork lines")
+	_assert_true(paths.size() >= 7, "growth stage should have several real road paths, not decorative fork lines")
 	var has_loop = false
 	for path in paths:
 		var points: PackedVector2Array = path.points
@@ -75,11 +77,34 @@ func _test_road_network_has_drivable_forks_and_loop() -> void:
 	_assert_true(has_loop, "road network should include a drivable loop/intersection path")
 
 
+func _test_branch_roads_converge_before_stadium() -> void:
+	var model = DrivingModel.new()
+	var merge_y = model.FINISH_DISTANCE * 0.60
+	for path in model.get_road_paths():
+		var id = int(path.id)
+		if id == 2:
+			continue
+		var points: PackedVector2Array = path.points
+		var end = points[points.size() - 1]
+		if id == 0:
+			_assert_true(end.y >= model.FINISH_DISTANCE, "main road should reach the finish")
+		else:
+			_assert_true(absf(end.x) < 1.0 and end.y >= merge_y - 1.0, "branch road %s should merge back before the stadium" % id)
+
+
 func _test_nearest_road_uses_side_branch() -> void:
 	var model = DrivingModel.new()
-	var info = model.get_nearest_road_info(Vector2(-710.0, 2140.0))
+	var info = model.get_nearest_road_info(Vector2(-900.0, model.FINISH_DISTANCE * 0.34))
 	_assert_true(int(info.id) == -1 or int(info.id) == 2, "a car on the left fork should be judged against that road, not the center road")
 	_assert_true(float(info.distance) < model.ROAD_HALF_WIDTH, "side fork should be physically drivable")
+
+
+func _test_run_lasts_at_least_one_minute() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	var elapsed = _drive_autopilot(model, 120.0)
+	_assert_true(model.is_finished(), "autopilot should finish the extended run")
+	_assert_true(elapsed >= 60.0, "full run should last at least one minute at normal speed")
 
 
 func _test_star_brightens_continuously_with_progress() -> void:
@@ -158,7 +183,7 @@ func _test_autopilot_can_reach_finish_and_ending() -> void:
 	_assert_true(model.get_star_brightness() > 0.95, "the North Star should be bright at the finish")
 
 
-func _drive_autopilot(model: RefCounted, seconds: float) -> void:
+func _drive_autopilot(model: RefCounted, seconds: float) -> float:
 	var frames = int(seconds * 60.0)
 	for i in range(frames):
 		var target = model.get_guidance_target(560.0)
@@ -168,7 +193,8 @@ func _drive_autopilot(model: RefCounted, seconds: float) -> void:
 		var steer = clampf(angle_error * 2.2, -1.0, 1.0)
 		model.tick(1.0 / 60.0, steer)
 		if model.is_finished() or model.is_crashed():
-			return
+			return float(i + 1) / 60.0
+	return seconds
 
 
 func _assert_true(condition: bool, message: String) -> void:

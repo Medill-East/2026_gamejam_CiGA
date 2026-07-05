@@ -11,15 +11,17 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 ## Where we are now (living handoff state)
 
-- **Status:** first complete vertical slice implemented and latest repair pass makes the world-space
-  driving more readable on the screen. It now uses bicycle-like steering (front wheel angle →
-  vehicle heading → world movement), slower early camera follow so the car visibly turns before the
-  world catches up, a larger outlined car with visible wheels / windshield / tire traces, a real
-  drivable road graph with forks / crossings / a loop path, off-road detection against the nearest
-  road, a continuous camera arc (early overhead map view → chase view → near first-person hood view),
-  wilderness marks, stadium rails / crowd blocks, continuous North Star brightening, origin-shadow
-  replay in the final sprint, crash/restart, finish state, white-screen ending text, generated
-  engine/rumble/crowd audio, and Web export.
+- **Status:** complete round2 racing vertical slice implemented with an extended ~60s run. It now uses
+  bicycle-like steering (front wheel angle → vehicle heading → world movement), slower early camera
+  follow so the car visibly turns before the world catches up, a larger outlined car with visible
+  wheels / windshield / tire traces, stronger damping / longer wheelbase for less plastic steering,
+  a 7-path world-space road graph with branches / crossings / a loop / branch exits that all merge
+  before the stadium, off-road detection against the nearest road, fixed world road markings that no
+  longer change with the player's chosen path, reduced near-camera road seams, a continuous camera arc
+  (early overhead map view → chase view → near first-person hood view), wilderness marks, stadium
+  rails / crowd blocks, continuous North Star brightening, origin-shadow replay in the final sprint,
+  crash/restart, finish state, final-stage heartbeat + crowd audio swell, white fade, flatline tone,
+  ending text, generated engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -31,11 +33,12 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 - **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
   ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
-- **Needs human feel-check:** whether the slower camera follow and larger wheel-readable car now
-  feel like steering a vehicle rather than translating a token, whether the early overhead → chase →
-  hood camera arc feels intentional over a live run, whether the multi-road growth section is
-  readable as real road choices, whether engine audio is audible enough in Web, and whether star +
-  shadow together read as destination + origin anchors during play.
+- **Needs human feel-check:** whether the extended 60s route has enough pacing, whether the growth
+  road network reads as "many valid routes that converge" instead of visual clutter, whether the
+  stronger damping / longer wheelbase now gives enough tire grip, whether field → stadium transition
+  is clear enough in motion, whether final heartbeat + crowd swell + white fade lands emotionally,
+  whether engine audio is audible enough in Web, and whether star + shadow together read as
+  destination + origin anchors during play.
 
 ---
 
@@ -128,5 +131,21 @@ like a track before the white finish. Evidence refreshed:
 `round2/builds/visual_evidence/02_turning_car.png`,
 `round2/builds/visual_evidence/03_growth_roads.png`,
 `round2/builds/visual_evidence/04_final_race.png`.
+
+### 9. Extended route, fixed road markings, and finish crescendo — 2026-07-05
+Driven by 无涘's critique that the road still felt patched together, the run was too short, the
+branches did not yet communicate "any road can continue", and the finish needed to fade through
+heartbeat / cheering instead of cutting to white. Extended the course to `17000` world units and
+added a model test proving normal autopilot lasts at least one minute; expanded the growth road
+network to seven physical paths with side branches, outer branches, a loop, an exit, and a common
+merge before the stadium; made road markings fixed world geometry instead of changing with the
+player's current path; reduced near-camera road seams; slowed acceleration and steering response
+while increasing wheelbase / damping for more grounded tire feel; added final-stage heartbeat pulses,
+stronger crowd noise, gradual pre-finish white, slower ending text fade, and retained the flatline
+tone at completion. Evidence refreshed:
+`round2/builds/visual_evidence/02_turning_car.png`,
+`round2/builds/visual_evidence/03_growth_roads.png`,
+`round2/builds/visual_evidence/04_final_race.png`,
+`round2/builds/visual_evidence/05_ending_text.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

@@ -12,6 +12,7 @@ var finish_sound_played := false
 var crash_sound_played := false
 var engine_phase := 0.0
 var rumble_phase := 0.0
+var heartbeat_phase := 0.0
 var camera_angle := 0.0
 
 
@@ -142,15 +143,34 @@ func _draw_star(size: Vector2, progress: float, focus: float, zoom: float) -> vo
 func _draw_roads(size: Vector2, progress: float, focus: float, zoom: float) -> void:
 	var paths = model.get_road_paths()
 	for path in paths:
+		if int(path.id) == 0:
+			continue
 		var points: PackedVector2Array = path.points
 		var body = _road_color(progress, int(path.id))
 		var edge = Color(0.72, 0.66, 0.47, 0.64)
-		if int(path.id) != model.current_road_id:
-			edge.a *= 0.55
-			body.a *= 0.78
 		_draw_road_ribbon(points, float(path.width), size, zoom, body, edge)
-		if int(path.id) == model.current_road_id:
-			_draw_center_dashes(points, size, zoom, progress)
+		_draw_road_caps(points, float(path.width), size, zoom, body)
+	for path in paths:
+		if int(path.id) != 0:
+			continue
+		var points: PackedVector2Array = path.points
+		var body = _road_color(progress, int(path.id))
+		var edge = Color(0.72, 0.66, 0.47, 0.64)
+		_draw_road_ribbon(points, float(path.width), size, zoom, body, edge)
+		_draw_road_caps(points, float(path.width), size, zoom, body)
+	for path in paths:
+		_draw_center_dashes(path.points, size, zoom, progress)
+
+
+func _draw_road_caps(points: PackedVector2Array, half_width: float, size: Vector2, zoom: float, body: Color) -> void:
+	for point in points:
+		var local = _camera_space(point)
+		if local.y < 80.0 or local.y > 2600.0:
+			continue
+		var radius = clampf(_road_width_at_depth(local.y, half_width, zoom) * 0.3, 4.0, 92.0)
+		var cap = body
+		cap.a *= 0.82
+		draw_circle(_world_to_screen(point, size, zoom), radius, cap)
 
 
 func _draw_road_ribbon(points: PackedVector2Array, half_width: float, size: Vector2, zoom: float, body: Color, edge: Color) -> void:
@@ -171,7 +191,7 @@ func _draw_road_ribbon(points: PackedVector2Array, half_width: float, size: Vect
 			var t = float(step) / float(steps)
 			var center = a.lerp(b, t)
 			var local = _camera_space(center)
-			if local.y < -180.0 or local.y > 2600.0:
+			if local.y < 35.0 or local.y > 2600.0:
 				continue
 			var left = _world_to_screen(center - right * half_width, size, zoom)
 			var right_point = _world_to_screen(center + right * half_width, size, zoom)
@@ -201,13 +221,13 @@ func _draw_center_dashes(points: PackedVector2Array, size: Vector2, zoom: float,
 		if length <= 1.0:
 			continue
 		var direction = segment / length
-		var d = fmod(model.distance * 0.65, 150.0)
+		var d = 0.0
 		while d < length:
 			var p0 = a + direction * d
 			var p1 = a + direction * minf(d + 58.0, length)
-			var local = _camera_space(p0)
-			if local.y > -80.0 and local.y < 2400.0:
-				_draw_world_line(p0, p1, size, zoom, Color(0.94, 0.9, 0.68, 0.62 + smoothstep(0.52, 0.95, progress) * 0.22), clampf(_depth_width(local.y, zoom) * 0.022, 1.4, 5.0))
+			var local = _camera_space((p0 + p1) * 0.5)
+			if local.y > 55.0 and local.y < 2400.0:
+				_draw_world_line(p0, p1, size, zoom, Color(0.94, 0.9, 0.68, 0.46 + smoothstep(0.52, 0.95, progress) * 0.14), clampf(_depth_width(local.y, zoom) * 0.018, 1.1, 4.0))
 			d += 150.0
 
 
@@ -330,15 +350,18 @@ func _draw_state_overlay(size: Vector2) -> void:
 		return
 
 	if model.is_finished():
-		var white = smoothstep(0.0, 2.4, model.ending_time)
+		var white = maxf(0.18, smoothstep(0.0, 4.2, model.ending_time))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, white))
-		if model.ending_time > 1.0:
+		if model.ending_time > 3.2:
 			_draw_center_text(size, ENDING_LINE, Color(0.02, 0.02, 0.02, white), 34)
 		return
 
 	var danger = model.get_danger()
 	if danger > 0.72:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.8, 0.02, 0.01, (danger - 0.72) * 0.35))
+	var finish_white = smoothstep(0.9, 1.0, model.get_progress())
+	if finish_white > 0.01:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 1.0, 1.0, finish_white * 0.24))
 
 
 func _draw_center_text(size: Vector2, text: String, color: Color, font_size: int) -> void:
@@ -475,15 +498,24 @@ func _push_engine_audio(delta: float) -> void:
 	var progress = model.get_progress()
 	var speed_ratio = clampf(model.speed / model.MAX_SPEED, 0.0, 1.0)
 	var danger = model.get_danger()
+	var final_intensity = smoothstep(0.68, 1.0, progress)
 	var volume = 0.018 + speed_ratio * 0.058
 	if model.is_crashed() or model.is_finished():
 		volume *= 0.16
 	for i in range(min(frames_needed, int(rate * delta) + 512)):
 		engine_phase = fmod(engine_phase + (46.0 + speed_ratio * 118.0) / rate, 1.0)
 		rumble_phase = fmod(rumble_phase + (8.0 + speed_ratio * 25.0) / rate, 1.0)
+		var heartbeat_rate = lerpf(1.15, 3.9, final_intensity)
+		heartbeat_phase = fmod(heartbeat_phase + heartbeat_rate / rate, 1.0)
 		var engine = sin(TAU * engine_phase) * volume
 		var rumble = sin(TAU * rumble_phase) * volume * 0.62
-		var crowd = sin(TAU * (engine_phase * 3.7 + progress * 0.2)) * smoothstep(0.55, 0.9, progress) * 0.02
+		var crowd_noise = sin(TAU * (engine_phase * 5.7 + rumble_phase * 0.31)) + sin(TAU * (engine_phase * 9.3 + 0.17))
+		var crowd = crowd_noise * smoothstep(0.56, 1.0, progress) * 0.026
+		var heartbeat = 0.0
+		if final_intensity > 0.01 and not model.is_finished() and not model.is_crashed():
+			var beat = maxf(0.0, 1.0 - heartbeat_phase / 0.075)
+			var second_beat = maxf(0.0, 1.0 - absf(heartbeat_phase - 0.15) / 0.05) * 0.48
+			heartbeat = (beat + second_beat) * final_intensity * 0.09
 		var warning = sin(TAU * engine_phase * 5.0) * danger * danger * 0.022
-		var sample = engine + rumble + crowd + warning
+		var sample = engine + rumble + crowd + heartbeat + warning
 		audio_playback.push_frame(Vector2(sample, sample))
