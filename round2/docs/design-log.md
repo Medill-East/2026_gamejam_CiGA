@@ -11,12 +11,13 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 ## Where we are now (living handoff state)
 
-- **Status:** first complete vertical slice implemented and steering/arc repair pass applied. It now
-  uses car-like steering (front wheel angle → vehicle heading → lateral motion), visible wheels,
-  staged road presentation (wilderness traces → fork noise → stadium/final track → finish gate),
-  speed ramp, chase-camera heading lag, tire traces, stronger continuous camera push-in, continuous
-  North Star brightening, origin-shadow replay in the final sprint, crash/restart, finish state,
-  white-screen ending text, generated engine/rumble/crowd audio, and Web export.
+- **Status:** first complete vertical slice implemented and latest repair pass moves the driving
+  root from screen-space pseudo-racing to **world-space car + road-network driving**. It now uses
+  bicycle-like steering (front wheel angle → vehicle heading → world movement), a real drivable
+  road graph with forks / crossings / a loop path, off-road detection against the nearest road,
+  a continuous camera arc (early overhead map view → chase view → near first-person hood view),
+  continuous North Star brightening, origin-shadow replay in the final sprint, crash/restart,
+  finish state, white-screen ending text, generated engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -28,11 +29,10 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 - **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
   ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
-- **Needs human feel-check:** whether the heading-based steering now feels like driving a car rather
-  than moving a sprite, whether the chase-camera lag improves turn feel, whether the stronger camera
-  push-in is perceptible over a full run, whether fork noise is readable without becoming unfair,
-  whether engine audio is audible enough in Web, and whether star + shadow together read as
-  destination + origin anchors during play.
+- **Needs human feel-check:** whether the world-space steering now feels grounded enough, whether
+  the early overhead → chase → hood camera arc feels intentional rather than accidental, whether the
+  multi-road growth section is readable as real road choices, whether engine audio is audible enough
+  in Web, and whether star + shadow together read as destination + origin anchors during play.
 
 ---
 
@@ -101,5 +101,17 @@ The car now turns first, while the chase camera catches up with lag; the road us
 instead of raw vehicle heading, so steering begins as a visible car/body/steering response rather
 than immediate screen translation. Added tire traces behind the rear wheels and strengthened the hood
 steering mark. Evidence: refreshed `round2/builds/visual_evidence/02_turning_car.png`.
+
+### 7. World-space road-network and camera arc repair — 2026-07-05
+Driven by 无涘's critique that the prior pseudo-3D build still felt like a spaceship and that forks
+were decorative instead of places to actually drive. Replaced the screen-space road illusion with a
+world-space car model and a road graph: the car has `car_pos`, heading, steering angle, speed, and
+off-road collision against the nearest path; the growth section now contains multiple drivable roads,
+crossings, and a loop path. Rendering projects the same world state through a continuous camera arc:
+overhead map-like origin view, then chase view through the branching roads, then near first-person
+hood view for the final sprint. Evidence:
+`round2/builds/visual_evidence/01_start.png`,
+`round2/builds/visual_evidence/03_growth_roads.png`,
+`round2/builds/visual_evidence/04_final_race.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

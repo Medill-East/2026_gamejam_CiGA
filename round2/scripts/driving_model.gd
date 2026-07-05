@@ -1,22 +1,27 @@
 extends RefCounted
 
-const FINISH_DISTANCE := 9600.0
-const OFF_TRACK_LIMIT := 1.22
-const START_SPEED := 88.0
-const MAX_SPEED := 285.0
-const MAX_STEER_ANGLE := 0.55
-const STEER_TURN_RATE := 4.2
-const STEER_RETURN_RATE := 3.0
-const HEADING_RECENTER_RATE := 0.34
-const LATERAL_RESPONSE := 3.4
-const GHOST_SAMPLE_SPACING := 150.0
+const FINISH_DISTANCE := 7200.0
+const START_SPEED := 135.0
+const MAX_SPEED := 430.0
+const ROAD_HALF_WIDTH := 118.0
+const CRASH_MARGIN := 34.0
+const MAX_STEER_ANGLE := 0.64
+const STEER_RATE := 3.6
+const STEER_RETURN_RATE := 5.0
+const WHEELBASE := 245.0
+const ACCELERATION := 105.0
+const BRAKE_FORCE := 270.0
+const ROAD_ALIGN_RATE := 0.22
+const GHOST_SAMPLE_SPACING := 180.0
 
 var distance := 0.0
 var speed := START_SPEED
+var car_pos := Vector2.ZERO
 var car_x := 0.0
-var lateral_velocity := 0.0
-var steer_angle := 0.0
 var heading_angle := 0.0
+var steer_angle := 0.0
+var current_road_id := 0
+var offroad_amount := 0.0
 var ghost_samples: Array[Dictionary] = []
 var next_ghost_distance := 0.0
 var crashed := false
@@ -27,10 +32,12 @@ var ending_time := 0.0
 func reset() -> void:
 	distance = 0.0
 	speed = START_SPEED
-	car_x = 0.0
-	lateral_velocity = 0.0
-	steer_angle = 0.0
+	car_pos = Vector2(0.0, 0.0)
+	car_x = car_pos.x
 	heading_angle = 0.0
+	steer_angle = 0.0
+	current_road_id = 0
+	offroad_amount = 0.0
 	ghost_samples.clear()
 	next_ghost_distance = 0.0
 	crashed = false
@@ -39,42 +46,70 @@ func reset() -> void:
 	_record_ghost_samples()
 
 
-func tick(delta: float, steer_input: float) -> void:
+func tick(delta: float, steer_input: float, throttle_input: float = 1.0, brake_input: float = 0.0) -> void:
 	if crashed:
 		return
 	if finished:
 		ending_time += delta
 		return
 
-	var progress = get_progress()
-	var target_speed = lerpf(START_SPEED, MAX_SPEED, smoothstep(0.0, 1.0, progress))
-	var offset = get_lateral_offset()
-	var line_quality = 1.0 - clampf(absf(offset) / OFF_TRACK_LIMIT, 0.0, 1.0) * 0.36
-	speed = move_toward(speed, target_speed * line_quality, delta * 120.0)
 	var input = clampf(steer_input, -1.0, 1.0)
 	var target_steer = input * MAX_STEER_ANGLE
-	if absf(steer_input) < 0.05:
-		steer_angle = move_toward(steer_angle, 0.0, STEER_RETURN_RATE * delta)
-	else:
-		steer_angle = move_toward(steer_angle, target_steer, STEER_TURN_RATE * delta)
-	var speed_ratio = clampf(speed / MAX_SPEED, 0.0, 1.0)
-	heading_angle += steer_angle * (0.9 + speed_ratio * 1.25) * delta
-	if absf(steer_angle) < 0.04:
-		heading_angle = move_toward(heading_angle, 0.0, HEADING_RECENTER_RATE * delta)
-	heading_angle = clampf(heading_angle, -0.72, 0.72)
-	lateral_velocity = sin(heading_angle) * LATERAL_RESPONSE * (0.52 + speed_ratio * 0.75)
-	car_x += lateral_velocity * delta
-	distance += speed * delta
+	var rate = STEER_RATE if absf(input) > 0.04 else STEER_RETURN_RATE
+	steer_angle = move_toward(steer_angle, target_steer, rate * delta)
+
+	var progress = get_progress()
+	var target_speed = lerpf(START_SPEED, MAX_SPEED, smoothstep(0.0, 1.0, progress))
+	var throttle = clampf(throttle_input, 0.0, 1.0)
+	var brake = clampf(brake_input, 0.0, 1.0)
+	var desired_speed = target_speed * lerpf(0.42, 1.0, throttle)
+	speed = move_toward(speed, desired_speed, ACCELERATION * delta)
+	if brake > 0.01:
+		speed = move_toward(speed, START_SPEED * 0.28, BRAKE_FORCE * brake * delta)
+	if offroad_amount > 0.01:
+		speed = move_toward(speed, target_speed * 0.42, ACCELERATION * offroad_amount * delta)
+
+	var road_info = get_nearest_road_info(car_pos)
+	var road_heading = _heading_from_tangent(Vector2(road_info.tangent))
+	var steering_commitment = clampf(absf(steer_angle) / MAX_STEER_ANGLE, 0.0, 1.0)
+	if float(road_info.distance) < ROAD_HALF_WIDTH:
+		heading_angle = lerp_angle(heading_angle, road_heading, ROAD_ALIGN_RATE * (1.0 - steering_commitment) * delta)
+
+	var yaw_rate = tan(steer_angle) * speed / WHEELBASE
+	heading_angle = wrapf(heading_angle + yaw_rate * delta, -PI, PI)
+	car_pos += _forward_vector() * speed * delta
+	car_x = car_pos.x
+	distance = maxf(distance, car_pos.y)
+
+	road_info = get_nearest_road_info(car_pos)
+	current_road_id = int(road_info.id)
+	offroad_amount = clampf(float(road_info.distance) / ROAD_HALF_WIDTH, 0.0, 1.0)
 	_record_ghost_samples()
 
-	if absf(get_lateral_offset()) > OFF_TRACK_LIMIT:
+	if float(road_info.distance) > ROAD_HALF_WIDTH + CRASH_MARGIN:
 		crashed = true
 		speed = 0.0
 		return
-	if distance >= FINISH_DISTANCE:
+
+	if car_pos.y >= FINISH_DISTANCE:
+		car_pos.y = FINISH_DISTANCE
 		distance = FINISH_DISTANCE
 		finished = true
 		speed = 0.0
+
+
+func place_on_primary_path(progress: float, lateral_offset: float = 0.0) -> void:
+	var y = FINISH_DISTANCE * clampf(progress, 0.0, 1.0)
+	var center = get_primary_point_at_distance(y)
+	var tangent = get_primary_tangent_at_distance(y)
+	var right = Vector2(tangent.y, -tangent.x).normalized()
+	car_pos = center + right * lateral_offset
+	car_x = car_pos.x
+	distance = y
+	heading_angle = _heading_from_tangent(tangent)
+	steer_angle = 0.0
+	current_road_id = 0
+	offroad_amount = 0.0
 
 
 func get_progress() -> float:
@@ -82,18 +117,30 @@ func get_progress() -> float:
 
 
 func get_lateral_offset() -> float:
-	return car_x - get_road_center_at(distance)
+	return float(get_nearest_road_info(car_pos).signed_distance)
 
 
-func get_road_center_at(sample_distance: float) -> float:
-	var p = clampf(sample_distance / FINISH_DISTANCE, 0.0, 1.0)
-	var complexity = get_road_complexity_at_progress(p)
-	var stadium = smoothstep(0.54, 0.72, p)
-	var final = smoothstep(0.78, 0.94, p)
-	var wilderness = sin(sample_distance / 2100.0) * 0.035
-	var tangled = sin(sample_distance / 620.0) * 0.44 + sin(sample_distance / 250.0 + 1.7) * 0.18
-	var track = sin(sample_distance / 980.0 + 0.6) * 0.24
-	return wilderness + tangled * complexity + track * stadium * (1.0 - final * 0.65)
+func get_road_center_at(sample_distance: float, road_id: int = 0) -> float:
+	var path = _path_for_id(road_id)
+	return _sample_path_x_at_y(path.points, sample_distance)
+
+
+func get_primary_point_at_distance(sample_distance: float) -> Vector2:
+	return Vector2(get_road_center_at(sample_distance, 0), clampf(sample_distance, -600.0, FINISH_DISTANCE))
+
+
+func get_primary_tangent_at_distance(sample_distance: float) -> Vector2:
+	var a = get_primary_point_at_distance(sample_distance - 28.0)
+	var b = get_primary_point_at_distance(sample_distance + 28.0)
+	return (b - a).normalized()
+
+
+func get_guidance_target(lookahead: float = 520.0) -> Vector2:
+	return get_primary_point_at_distance(minf(FINISH_DISTANCE, distance + lookahead))
+
+
+func get_star_world_position() -> Vector2:
+	return Vector2(0.0, FINISH_DISTANCE + 420.0)
 
 
 func get_star_brightness() -> float:
@@ -105,11 +152,11 @@ func get_camera_focus() -> float:
 
 
 func get_camera_distance() -> float:
-	return lerpf(1.0, 0.22, get_camera_focus())
+	return lerpf(1.0, 0.24, get_camera_focus())
 
 
 func get_road_complexity_at_progress(progress: float) -> float:
-	var opens = smoothstep(0.18, 0.36, progress)
+	var opens = smoothstep(0.16, 0.32, progress)
 	var resolves = smoothstep(0.48, 0.62, progress)
 	return clampf(opens * (1.0 - resolves), 0.0, 1.0)
 
@@ -120,29 +167,122 @@ func get_stage_profile_at_progress(progress: float) -> Dictionary:
 		return {
 			"environment": "wilderness",
 			"branch_count": 1,
-			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
+			"camera_distance": _camera_distance_for_progress(p),
 			"color_saturation": 0.08,
 		}
 	if p < 0.52:
 		return {
-			"environment": "wilderness_forks",
-			"branch_count": 5,
-			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
+			"environment": "wilderness_roads",
+			"branch_count": 4,
+			"camera_distance": _camera_distance_for_progress(p),
 			"color_saturation": 0.28,
 		}
 	if p < 0.78:
 		return {
 			"environment": "stadium",
 			"branch_count": 1,
-			"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
+			"camera_distance": _camera_distance_for_progress(p),
 			"color_saturation": 0.52,
 		}
 	return {
 		"environment": "final",
 		"branch_count": 1,
-		"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
+		"camera_distance": _camera_distance_for_progress(p),
 		"color_saturation": 0.82,
 	}
+
+
+func get_road_paths() -> Array[Dictionary]:
+	return [
+		{
+			"id": 0,
+			"width": ROAD_HALF_WIDTH,
+			"points": PackedVector2Array([
+				Vector2(0.0, -620.0),
+				Vector2(0.0, 880.0),
+				Vector2(-42.0, 1280.0),
+				Vector2(36.0, 1700.0),
+				Vector2(150.0, 2360.0),
+				Vector2(-90.0, 3050.0),
+				Vector2(0.0, 3540.0),
+				Vector2(-175.0, 4200.0),
+				Vector2(185.0, 4860.0),
+				Vector2(0.0, 5550.0),
+				Vector2(0.0, FINISH_DISTANCE),
+			]),
+		},
+		{
+			"id": -1,
+			"width": 104.0,
+			"points": PackedVector2Array([
+				Vector2(0.0, 1220.0),
+				Vector2(-430.0, 1620.0),
+				Vector2(-720.0, 2150.0),
+				Vector2(-520.0, 2860.0),
+				Vector2(0.0, 3540.0),
+			]),
+		},
+		{
+			"id": 1,
+			"width": 104.0,
+			"points": PackedVector2Array([
+				Vector2(0.0, 1300.0),
+				Vector2(430.0, 1710.0),
+				Vector2(760.0, 2320.0),
+				Vector2(500.0, 2940.0),
+				Vector2(0.0, 3540.0),
+			]),
+		},
+		{
+			"id": 2,
+			"width": 92.0,
+			"points": PackedVector2Array([
+				Vector2(-460.0, 2290.0),
+				Vector2(-330.0, 1840.0),
+				Vector2(130.0, 1760.0),
+				Vector2(510.0, 2150.0),
+				Vector2(360.0, 2750.0),
+				Vector2(-90.0, 2910.0),
+				Vector2(-460.0, 2290.0),
+			]),
+		},
+	]
+
+
+func get_nearest_road_info(pos: Vector2) -> Dictionary:
+	var best = {
+		"id": 0,
+		"distance": INF,
+		"signed_distance": 0.0,
+		"point": Vector2.ZERO,
+		"tangent": Vector2(0.0, 1.0),
+		"width": ROAD_HALF_WIDTH,
+	}
+	for path in get_road_paths():
+		var points: PackedVector2Array = path.points
+		for i in range(points.size() - 1):
+			var a = points[i]
+			var b = points[i + 1]
+			var ab = b - a
+			var length_sq = ab.length_squared()
+			if length_sq <= 0.001:
+				continue
+			var t = clampf((pos - a).dot(ab) / length_sq, 0.0, 1.0)
+			var nearest = a + ab * t
+			var delta = pos - nearest
+			var dist = delta.length()
+			if dist < float(best.distance):
+				var tangent = ab.normalized()
+				var right = Vector2(tangent.y, -tangent.x).normalized()
+				best = {
+					"id": int(path.id),
+					"distance": dist,
+					"signed_distance": delta.dot(right),
+					"point": nearest,
+					"tangent": tangent,
+					"width": float(path.width),
+				}
+	return best
 
 
 func get_ghost_samples() -> Array[Dictionary]:
@@ -157,16 +297,16 @@ func get_shadow_state() -> Dictionary:
 			"visible": false,
 			"opacity": 0.0,
 			"source_distance": 0.0,
-			"car_x": 0.0,
+			"car_pos": Vector2.ZERO,
 			"heading_angle": 0.0,
 		}
-	var source_distance = clampf(distance * 0.42, 0.0, maxf(0.0, distance - GHOST_SAMPLE_SPACING))
+	var source_distance = clampf(distance * 0.45, 0.0, maxf(0.0, distance - GHOST_SAMPLE_SPACING))
 	var sample = _ghost_sample_at(source_distance)
 	return {
 		"visible": true,
 		"opacity": opacity,
 		"source_distance": sample.distance,
-		"car_x": sample.car_x,
+		"car_pos": sample.car_pos,
 		"heading_angle": sample.heading_angle,
 	}
 
@@ -207,7 +347,7 @@ func is_finished() -> bool:
 
 
 func get_danger() -> float:
-	return clampf(absf(get_lateral_offset()) / OFF_TRACK_LIMIT, 0.0, 1.0)
+	return offroad_amount
 
 
 func sample_at_progress(progress: float) -> Dictionary:
@@ -215,34 +355,18 @@ func sample_at_progress(progress: float) -> Dictionary:
 	return {
 		"star_brightness": _star_brightness_for_progress(p),
 		"camera_focus": smoothstep(0.08, 0.86, p),
-		"camera_distance": lerpf(1.0, 0.22, smoothstep(0.08, 0.86, p)),
+		"camera_distance": _camera_distance_for_progress(p),
 		"road_complexity": get_road_complexity_at_progress(p),
 		"stage_profile": get_stage_profile_at_progress(p),
 		"stage_index": _stage_index_for_progress(p),
 	}
 
 
-func _stage_index_for_progress(progress: float) -> int:
-	if progress >= 1.0:
-		return 4
-	if progress < 0.24:
-		return 0
-	if progress < 0.52:
-		return 1
-	if progress < 0.78:
-		return 2
-	return 3
-
-
-func _star_brightness_for_progress(progress: float) -> float:
-	return clampf(0.015 + 0.985 * pow(clampf(progress, 0.0, 1.0), 1.2), 0.015, 1.0)
-
-
 func _record_ghost_samples() -> void:
 	while distance >= next_ghost_distance:
 		ghost_samples.append({
 			"distance": next_ghost_distance,
-			"car_x": car_x,
+			"car_pos": car_pos,
 			"heading_angle": heading_angle,
 		})
 		next_ghost_distance += GHOST_SAMPLE_SPACING
@@ -257,3 +381,60 @@ func _ghost_sample_at(sample_distance: float) -> Dictionary:
 			best = sample
 			best_delta = delta
 	return best
+
+
+func _path_for_id(road_id: int) -> Dictionary:
+	for path in get_road_paths():
+		if int(path.id) == road_id:
+			return path
+	return get_road_paths()[0]
+
+
+func _sample_path_x_at_y(points: PackedVector2Array, y: float) -> float:
+	var fallback = points[0]
+	var fallback_delta = absf(points[0].y - y)
+	for i in range(points.size() - 1):
+		var a = points[i]
+		var b = points[i + 1]
+		var min_y = minf(a.y, b.y)
+		var max_y = maxf(a.y, b.y)
+		if y >= min_y and y <= max_y and absf(b.y - a.y) > 0.001:
+			var t = (y - a.y) / (b.y - a.y)
+			return lerpf(a.x, b.x, t)
+		var delta_a = absf(a.y - y)
+		if delta_a < fallback_delta:
+			fallback = a
+			fallback_delta = delta_a
+	var last = points[points.size() - 1]
+	if absf(last.y - y) < fallback_delta:
+		fallback = last
+	return fallback.x
+
+
+func _heading_from_tangent(tangent: Vector2) -> float:
+	var t = tangent.normalized()
+	return atan2(t.x, t.y)
+
+
+func _forward_vector() -> Vector2:
+	return Vector2(sin(heading_angle), cos(heading_angle))
+
+
+func _star_brightness_for_progress(progress: float) -> float:
+	return clampf(0.015 + 0.985 * pow(clampf(progress, 0.0, 1.0), 1.22), 0.015, 1.0)
+
+
+func _camera_distance_for_progress(progress: float) -> float:
+	return lerpf(1.0, 0.24, smoothstep(0.08, 0.86, progress))
+
+
+func _stage_index_for_progress(progress: float) -> int:
+	if progress >= 1.0:
+		return 4
+	if progress < 0.24:
+		return 0
+	if progress < 0.52:
+		return 1
+	if progress < 0.78:
+		return 2
+	return 3
