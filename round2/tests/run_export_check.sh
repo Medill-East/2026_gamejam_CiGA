@@ -4,7 +4,7 @@ GODOT="/Applications/Godot.app/Contents/MacOS/Godot"
 PROJ="/Users/haodong/Documents/GitHub/2026_gamejam_CiGA/round2"
 OUT="$PROJ/builds/web/index.html"
 WASM="$PROJ/builds/web/index.wasm"
-ERR_PAT="Export template not found|No export template|Can't open|Failed to|Could not|Export failed|SCRIPT ERROR|Parse Error"
+ERR_PAT="Export template not found|No export template|Can't open|Failed to|Could not|Export failed|SCRIPT ERROR|Parse Error|ERROR:"
 
 mkdir -p "$PROJ/builds/web"
 rm -f "$PROJ"/builds/web/index.{html,js,pck,wasm}

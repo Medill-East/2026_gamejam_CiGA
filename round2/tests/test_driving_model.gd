@@ -1,0 +1,87 @@
+extends SceneTree
+
+const DrivingModel = preload("res://scripts/driving_model.gd")
+
+var failures: Array[String] = []
+
+
+func _init() -> void:
+	_run()
+	if failures.is_empty():
+		print("All round2 driving model tests passed.")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error(failure)
+		quit(1)
+
+
+func _run() -> void:
+	_test_steering_changes_lateral_position()
+	_test_star_brightens_continuously_with_progress()
+	_test_off_track_crashes_and_freezes_progress()
+	_test_autopilot_can_reach_finish_and_ending()
+
+
+func _test_steering_changes_lateral_position() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	var start_x = model.car_x
+	for i in range(20):
+		model.tick(1.0 / 60.0, 1.0)
+	_assert_true(model.car_x > start_x + 0.04, "right steering should move the car right")
+
+
+func _test_star_brightens_continuously_with_progress() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	var first = model.get_star_brightness()
+	_drive_autopilot(model, 12.0)
+	var mid = model.get_star_brightness()
+	_assert_true(first < 0.08, "the North Star should be almost invisible at the start")
+	_assert_true(mid > first + 0.05, "the North Star should brighten with distance")
+	var before = model.sample_at_progress(0.249).star_brightness
+	var after = model.sample_at_progress(0.251).star_brightness
+	_assert_true(absf(after - before) < 0.015, "star brightness should not jump at stage boundaries")
+
+
+func _test_off_track_crashes_and_freezes_progress() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	for i in range(240):
+		model.tick(1.0 / 60.0, 1.0)
+		if model.is_crashed():
+			break
+	_assert_true(model.is_crashed(), "driving too far off track should crash")
+	var crashed_distance = model.distance
+	model.tick(1.0, 0.0)
+	_assert_close(model.distance, crashed_distance, 0.001, "crashed model should stop advancing")
+
+
+func _test_autopilot_can_reach_finish_and_ending() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	_drive_autopilot(model, 90.0)
+	_assert_true(model.is_finished(), "a kept line should reach the finish")
+	_assert_true(not model.is_crashed(), "a kept line should not crash")
+	_assert_true(model.get_star_brightness() > 0.95, "the North Star should be bright at the finish")
+
+
+func _drive_autopilot(model: RefCounted, seconds: float) -> void:
+	var frames = int(seconds * 60.0)
+	for i in range(frames):
+		var target = model.get_road_center_at(model.distance + 190.0)
+		var steer = clampf((target - model.car_x) * 2.0, -1.0, 1.0)
+		model.tick(1.0 / 60.0, steer)
+		if model.is_finished() or model.is_crashed():
+			return
+
+
+func _assert_true(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
+
+
+func _assert_close(actual: float, expected: float, tolerance: float, message: String) -> void:
+	if absf(actual - expected) > tolerance:
+		failures.append("%s (actual %.4f expected %.4f)" % [message, actual, expected])

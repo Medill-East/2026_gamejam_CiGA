@@ -1,0 +1,58 @@
+extends SceneTree
+
+const OUT_DIR := "/Users/haodong/Documents/GitHub/2026_gamejam_CiGA/round2/builds/visual_evidence"
+const CAPTURES := [
+	{"name": "01_start.png", "progress": 0.0, "ending": false},
+	{"name": "02_final_race.png", "progress": 0.86, "ending": false},
+	{"name": "03_ending_text.png", "progress": 1.0, "ending": true},
+]
+
+var scene: Node
+var index := 0
+var frame := 0
+
+
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	root.size = Vector2i(1280, 720)
+	scene = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(scene)
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	if frame == 2:
+		_stage_capture()
+	if frame == 5:
+		_save_capture()
+		index += 1
+		frame = 0
+		if index >= CAPTURES.size():
+			print("Round2 smoke captures written.")
+			root.remove_child(scene)
+			scene.queue_free()
+			quit(0)
+	return false
+
+
+func _stage_capture() -> void:
+	var capture = CAPTURES[index]
+	scene.model.reset()
+	scene.model.distance = scene.model.FINISH_DISTANCE * float(capture.progress)
+	scene.model.car_x = scene.model.get_road_center_at(scene.model.distance)
+	scene.model.finished = bool(capture.ending)
+	scene.model.ending_time = 2.4 if bool(capture.ending) else 0.0
+	scene.queue_redraw()
+
+
+func _save_capture() -> void:
+	var texture = root.get_texture()
+	if texture == null:
+		push_error("Viewport texture unavailable; run this smoke capture without --headless.")
+		quit(1)
+		return
+	var image = texture.get_image()
+	var path = "%s/%s" % [OUT_DIR, CAPTURES[index].name]
+	var err = image.save_png(path)
+	if err != OK:
+		push_error("Failed to save %s" % path)
