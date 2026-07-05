@@ -11,13 +11,15 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 ## Where we are now (living handoff state)
 
-- **Status:** first complete vertical slice implemented and latest repair pass moves the driving
-  root from screen-space pseudo-racing to **world-space car + road-network driving**. It now uses
-  bicycle-like steering (front wheel angle → vehicle heading → world movement), a real drivable
-  road graph with forks / crossings / a loop path, off-road detection against the nearest road,
-  a continuous camera arc (early overhead map view → chase view → near first-person hood view),
-  continuous North Star brightening, origin-shadow replay in the final sprint, crash/restart,
-  finish state, white-screen ending text, generated engine/rumble/crowd audio, and Web export.
+- **Status:** first complete vertical slice implemented and latest repair pass makes the world-space
+  driving more readable on the screen. It now uses bicycle-like steering (front wheel angle →
+  vehicle heading → world movement), slower early camera follow so the car visibly turns before the
+  world catches up, a larger outlined car with visible wheels / windshield / tire traces, a real
+  drivable road graph with forks / crossings / a loop path, off-road detection against the nearest
+  road, a continuous camera arc (early overhead map view → chase view → near first-person hood view),
+  wilderness marks, stadium rails / crowd blocks, continuous North Star brightening, origin-shadow
+  replay in the final sprint, crash/restart, finish state, white-screen ending text, generated
+  engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -29,10 +31,11 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 - **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
   ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
-- **Needs human feel-check:** whether the world-space steering now feels grounded enough, whether
-  the early overhead → chase → hood camera arc feels intentional rather than accidental, whether the
-  multi-road growth section is readable as real road choices, whether engine audio is audible enough
-  in Web, and whether star + shadow together read as destination + origin anchors during play.
+- **Needs human feel-check:** whether the slower camera follow and larger wheel-readable car now
+  feel like steering a vehicle rather than translating a token, whether the early overhead → chase →
+  hood camera arc feels intentional over a live run, whether the multi-road growth section is
+  readable as real road choices, whether engine audio is audible enough in Web, and whether star +
+  shadow together read as destination + origin anchors during play.
 
 ---
 
@@ -111,6 +114,18 @@ crossings, and a loop path. Rendering projects the same world state through a co
 overhead map-like origin view, then chase view through the branching roads, then near first-person
 hood view for the final sprint. Evidence:
 `round2/builds/visual_evidence/01_start.png`,
+`round2/builds/visual_evidence/03_growth_roads.png`,
+`round2/builds/visual_evidence/04_final_race.png`.
+
+### 8. Steering readability and stage dressing pass — 2026-07-05
+Driven by the remaining critique that the vehicle still read as a horizontal bar and steering still
+risked reading as lateral translation. Kept the world-space model, but slowed early/mid camera
+follow so car yaw is visible before the world catches up; enlarged the car, added a dark outline,
+windshield, highlighted wheels, front-wheel steer angle, and tire traces. Added wilderness marks so
+the origin is not only a grid, and added stadium rails / crowd blocks so the final race reads more
+like a track before the white finish. Evidence refreshed:
+`round2/builds/visual_evidence/01_start.png`,
+`round2/builds/visual_evidence/02_turning_car.png`,
 `round2/builds/visual_evidence/03_growth_roads.png`,
 `round2/builds/visual_evidence/04_final_race.png`.
 

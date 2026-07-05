@@ -39,7 +39,9 @@ func _process(delta: float) -> void:
 	if InputMap.has_action("brake"):
 		brake = Input.get_action_strength("brake")
 	model.tick(delta, steer, throttle, brake)
-	camera_angle = lerp_angle(camera_angle, model.heading_angle, 1.0 - exp(-delta * 3.8))
+	var focus = model.get_camera_focus()
+	var camera_follow_rate = lerpf(0.95, 5.2, focus)
+	camera_angle = lerp_angle(camera_angle, model.heading_angle, 1.0 - exp(-delta * camera_follow_rate))
 	time_alive += delta
 
 	if model.is_crashed() and not crash_sound_played:
@@ -84,17 +86,42 @@ func _draw_world(size: Vector2, progress: float, focus: float, zoom: float) -> v
 		var y = floor(model.car_pos.y / 260.0) * 260.0 + float(j) * 260.0
 		_draw_world_line(Vector2(-1600.0, y), Vector2(1600.0, y), size, zoom, Color(0.52, 0.58, 0.42, grid_alpha * 0.7), 1.0)
 
+	if progress < 0.52:
+		_draw_wilderness_marks(size, progress, focus, zoom)
+
 	if progress > 0.5:
-		var a = smoothstep(0.5, 0.78, progress)
-		var top_left = _world_to_screen(Vector2(-1120.0, model.car_pos.y + 760.0), size, zoom)
-		var bottom_right = _world_to_screen(Vector2(1120.0, model.car_pos.y - 360.0), size, zoom)
-		var rect = Rect2(top_left, bottom_right - top_left).abs()
-		draw_rect(rect, Color(0.15, 0.15, 0.17, a * 0.28), false, 10.0)
-		for i in range(28):
-			var side = -1.0 if i % 2 == 0 else 1.0
-			var y = model.car_pos.y + fmod(float(i) * 110.0 + model.distance * 0.35, 1050.0) - 300.0
-			var p = _world_to_screen(Vector2(side * 970.0, y), size, zoom)
-			draw_rect(Rect2(p - Vector2(10.0, 4.0), Vector2(20.0, 8.0)), Color(0.78, 0.72, 0.55, a * 0.35))
+		_draw_stadium_marks(size, progress, zoom)
+
+
+func _draw_wilderness_marks(size: Vector2, progress: float, focus: float, zoom: float) -> void:
+	var alpha = (1.0 - smoothstep(0.42, 0.55, progress)) * lerpf(0.24, 0.08, focus)
+	for i in range(34):
+		var side = -1.0 if i % 2 == 0 else 1.0
+		var x = side * (360.0 + float(i % 7) * 135.0)
+		var y = model.car_pos.y + fmod(float(i) * 187.0 - model.distance * 0.18, 1700.0) - 520.0
+		var p0 = Vector2(x, y)
+		var p1 = Vector2(x + side * 18.0, y + 52.0)
+		_draw_world_line(p0, p1, size, zoom, Color(0.64, 0.66, 0.42, alpha), 2.0)
+	for side in [-1.0, 1.0]:
+		for i in range(3):
+			var x0 = side * (260.0 + float(i) * 185.0)
+			var x1 = side * (540.0 + float(i) * 155.0)
+			var y0 = model.car_pos.y - 420.0 + float(i) * 270.0
+			var y1 = y0 + 860.0
+			_draw_world_line(Vector2(x0, y0), Vector2(x1, y1), size, zoom, Color(0.52, 0.48, 0.34, alpha * 0.48), 3.0)
+
+
+func _draw_stadium_marks(size: Vector2, progress: float, zoom: float) -> void:
+	var a = smoothstep(0.5, 0.78, progress)
+	for side in [-1.0, 1.0]:
+		_draw_world_line(Vector2(side * 520.0, model.car_pos.y - 420.0), Vector2(side * 520.0, model.car_pos.y + 1420.0), size, zoom, Color(0.74, 0.68, 0.48, a * 0.52), 4.0)
+		_draw_world_line(Vector2(side * 760.0, model.car_pos.y - 520.0), Vector2(side * 760.0, model.car_pos.y + 1380.0), size, zoom, Color(0.42, 0.42, 0.43, a * 0.38), 7.0)
+	for i in range(36):
+		var side = -1.0 if i % 2 == 0 else 1.0
+		var y = model.car_pos.y + fmod(float(i) * 96.0 + model.distance * 0.55, 1600.0) - 460.0
+		var p = _world_to_screen(Vector2(side * (830.0 + float(i % 4) * 52.0), y), size, zoom)
+		var w = 18.0 + float(i % 3) * 8.0
+		draw_rect(Rect2(p - Vector2(w * 0.5, 3.0), Vector2(w, 6.0)), Color(0.8, 0.74, 0.55, a * 0.42))
 
 
 func _draw_star(size: Vector2, progress: float, focus: float, zoom: float) -> void:
@@ -211,12 +238,14 @@ func _draw_finish_gate(size: Vector2, progress: float, focus: float, zoom: float
 
 func _draw_car(size: Vector2, focus: float) -> void:
 	var pos = _world_to_screen(model.car_pos, size, _world_zoom(focus))
-	var angle = model.heading_angle - camera_angle
+	var angle = wrapf(model.heading_angle - camera_angle, -PI, PI)
 	var topdown = _topdown_blend(focus)
 	var third_person_alpha = maxf(topdown * 0.96, 1.0 - smoothstep(0.7, 0.92, focus))
 	if third_person_alpha > 0.02:
-		var body_scale = lerpf(0.58, 1.16, 1.0 - topdown * 0.55)
-		_draw_car_body(pos, angle, model.steer_angle, Color(0.07, 0.064, 0.056, third_person_alpha), Color(0.96, 0.88, 0.54, third_person_alpha * 0.92), body_scale)
+		var body_scale = lerpf(0.82, 1.2, 1.0 - topdown * 0.45)
+		var visual_angle = angle + model.steer_angle * lerpf(0.18, 0.05, focus)
+		_draw_tire_traces(pos, visual_angle, body_scale, third_person_alpha)
+		_draw_car_body(pos, visual_angle, model.steer_angle, Color(0.07, 0.064, 0.056, third_person_alpha), Color(0.96, 0.88, 0.54, third_person_alpha * 0.92), body_scale)
 	_draw_hood(size, focus)
 
 	var speed_alpha = clampf(model.speed / model.MAX_SPEED, 0.0, 1.0)
@@ -245,10 +274,25 @@ func _draw_hood(size: Vector2, focus: float) -> void:
 	draw_line(Vector2(size.x * 0.5 + yaw * 0.25, size.y - 42.0), Vector2(size.x * 0.5 + yaw * 0.25 + steer_mark, size.y - 72.0), Color(0.78, 0.74, 0.58, hood_alpha * 0.46), 3.0)
 
 
+func _draw_tire_traces(pos: Vector2, angle: float, scale: float, alpha: float) -> void:
+	var slip = clampf(absf(wrapf(model.heading_angle - camera_angle, -PI, PI)) + absf(model.steer_angle) * 0.45, 0.0, 0.8)
+	if slip <= 0.04:
+		return
+	var w = 72.0 * scale
+	var h = 116.0 * scale
+	var trace_alpha = clampf(slip * 0.32, 0.0, 0.22) * alpha
+	var rear_left = pos + Vector2(-w * 0.42, h * 0.42).rotated(angle)
+	var rear_right = pos + Vector2(w * 0.42, h * 0.42).rotated(angle)
+	var backward = Vector2(0.0, 1.0).rotated(angle) * (54.0 + slip * 68.0)
+	var c = Color(0.0, 0.0, 0.0, trace_alpha)
+	draw_line(rear_left, rear_left + backward, c, 4.0, true)
+	draw_line(rear_right, rear_right + backward, c, 4.0, true)
+
+
 func _draw_car_body(pos: Vector2, angle: float, steer: float, body: Color, edge: Color, scale: float) -> void:
-	var w = 62.0 * scale
-	var h = 98.0 * scale
-	_draw_rotated_polygon(pos, [
+	var w = 72.0 * scale
+	var h = 116.0 * scale
+	var body_points: Array[Vector2] = [
 		Vector2(-w * 0.44, h * 0.36),
 		Vector2(-w * 0.52, -h * 0.08),
 		Vector2(-w * 0.24, -h * 0.48),
@@ -257,14 +301,26 @@ func _draw_car_body(pos: Vector2, angle: float, steer: float, body: Color, edge:
 		Vector2(w * 0.52, -h * 0.08),
 		Vector2(w * 0.44, h * 0.36),
 		Vector2(0.0, h * 0.48),
-	], angle, body)
-	_draw_rotated_line(pos, Vector2(-w * 0.36, h * 0.18), Vector2(w * 0.36, h * 0.18), angle, edge, 2.2)
-	_draw_rotated_line(pos, Vector2(-w * 0.18, -h * 0.34), Vector2(w * 0.18, -h * 0.34), angle, edge, 2.0)
-	var wheel = Color(0.018, 0.016, 0.014, body.a)
-	_draw_wheel(pos, Vector2(-w * 0.52, -h * 0.24), angle + steer * 0.55, wheel, 12.0 * scale, 26.0 * scale)
-	_draw_wheel(pos, Vector2(w * 0.52, -h * 0.24), angle + steer * 0.55, wheel, 12.0 * scale, 26.0 * scale)
-	_draw_wheel(pos, Vector2(-w * 0.48, h * 0.26), angle, wheel, 13.0 * scale, 29.0 * scale)
-	_draw_wheel(pos, Vector2(w * 0.48, h * 0.26), angle, wheel, 13.0 * scale, 29.0 * scale)
+	]
+	var outline_points: Array[Vector2] = []
+	for point in body_points:
+		outline_points.append(point * 1.08)
+	_draw_rotated_polygon(pos, outline_points, angle, Color(0.0, 0.0, 0.0, body.a * 0.85))
+	_draw_rotated_polygon(pos, body_points, angle, body)
+	_draw_rotated_line(pos, Vector2(-w * 0.36, h * 0.18), Vector2(w * 0.36, h * 0.18), angle, edge, 2.8)
+	_draw_rotated_line(pos, Vector2(-w * 0.2, -h * 0.33), Vector2(w * 0.2, -h * 0.33), angle, edge, 2.4)
+	_draw_rotated_polygon(pos, [
+		Vector2(-w * 0.26, -h * 0.13),
+		Vector2(-w * 0.16, -h * 0.36),
+		Vector2(w * 0.16, -h * 0.36),
+		Vector2(w * 0.26, -h * 0.13),
+	], angle, Color(0.12, 0.13, 0.11, body.a * 0.92))
+	var wheel = Color(0.015, 0.014, 0.012, body.a)
+	var wheel_edge = Color(0.92, 0.82, 0.48, body.a * 0.66)
+	_draw_wheel(pos, Vector2(-w * 0.55, -h * 0.26), angle + steer * 0.7, wheel, wheel_edge, 15.0 * scale, 34.0 * scale)
+	_draw_wheel(pos, Vector2(w * 0.55, -h * 0.26), angle + steer * 0.7, wheel, wheel_edge, 15.0 * scale, 34.0 * scale)
+	_draw_wheel(pos, Vector2(-w * 0.52, h * 0.26), angle, wheel, wheel_edge, 16.0 * scale, 36.0 * scale)
+	_draw_wheel(pos, Vector2(w * 0.52, h * 0.26), angle, wheel, wheel_edge, 16.0 * scale, 36.0 * scale)
 
 
 func _draw_state_overlay(size: Vector2) -> void:
@@ -364,14 +420,20 @@ func _draw_rotated_line(center: Vector2, a: Vector2, b: Vector2, angle: float, c
 	draw_line(center + a.rotated(angle), center + b.rotated(angle), color, width, true)
 
 
-func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color, wheel_w: float, wheel_h: float) -> void:
+func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color, edge: Color, wheel_w: float, wheel_h: float) -> void:
 	var pos = center + local_pos.rotated(angle)
-	_draw_rotated_polygon(pos, [
+	var points: Array[Vector2] = [
 		Vector2(-wheel_w * 0.5, -wheel_h * 0.5),
 		Vector2(wheel_w * 0.5, -wheel_h * 0.5),
 		Vector2(wheel_w * 0.5, wheel_h * 0.5),
 		Vector2(-wheel_w * 0.5, wheel_h * 0.5),
-	], angle, color)
+	]
+	var outline: Array[Vector2] = []
+	for point in points:
+		outline.append(point * 1.18)
+	_draw_rotated_polygon(pos, outline, angle, Color(0.0, 0.0, 0.0, color.a))
+	_draw_rotated_polygon(pos, points, angle, color)
+	_draw_rotated_line(pos, Vector2(0.0, -wheel_h * 0.34), Vector2(0.0, wheel_h * 0.34), angle, edge, 1.4)
 
 
 func _setup_audio() -> void:
