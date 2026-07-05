@@ -1,6 +1,6 @@
 extends RefCounted
 
-const FINISH_DISTANCE := 17000.0
+const FINISH_DISTANCE := 21000.0
 const START_SPEED := 120.0
 const MAX_SPEED := 345.0
 const ROAD_HALF_WIDTH := 128.0
@@ -177,7 +177,7 @@ func get_stage_profile_at_progress(progress: float) -> Dictionary:
 			"camera_distance": _camera_distance_for_progress(p),
 			"color_saturation": 0.28,
 		}
-	if p < 0.78:
+	if p < 0.76:
 		return {
 			"environment": "stadium",
 			"branch_count": 1,
@@ -325,7 +325,7 @@ func get_ghost_samples() -> Array[Dictionary]:
 
 func get_shadow_state() -> Dictionary:
 	var p = get_progress()
-	var opacity = smoothstep(0.78, 0.93, p)
+	var opacity = smoothstep(0.76, 0.93, p)
 	if opacity <= 0.01 or ghost_samples.is_empty():
 		return {
 			"visible": false,
@@ -353,7 +353,7 @@ func get_stage_index() -> int:
 		return 0
 	if p < 0.52:
 		return 1
-	if p < 0.78:
+	if p < 0.76:
 		return 2
 	return 3
 
@@ -469,6 +469,6 @@ func _stage_index_for_progress(progress: float) -> int:
 		return 0
 	if progress < 0.52:
 		return 1
-	if progress < 0.78:
+	if progress < 0.76:
 		return 2
 	return 3

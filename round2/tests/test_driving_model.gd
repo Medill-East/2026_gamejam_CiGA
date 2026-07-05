@@ -24,6 +24,7 @@ func _run() -> void:
 	_test_branch_roads_converge_before_stadium()
 	_test_nearest_road_uses_side_branch()
 	_test_run_lasts_at_least_one_minute()
+	_test_stage_segments_have_breathing_room()
 	_test_star_brightens_continuously_with_progress()
 	_test_camera_moves_closer_with_progress()
 	_test_stage_profiles_match_north_star_arc()
@@ -107,6 +108,31 @@ func _test_run_lasts_at_least_one_minute() -> void:
 	_assert_true(elapsed >= 60.0, "full run should last at least one minute at normal speed")
 
 
+func _test_stage_segments_have_breathing_room() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	var stage_times: Array[float] = [0.0, -1.0, -1.0, -1.0, -1.0]
+	var frames = int(130.0 * 60.0)
+	for i in range(frames):
+		var target = model.get_guidance_target(560.0)
+		var to_target = (target - model.car_pos).normalized()
+		var desired_heading = atan2(to_target.x, to_target.y)
+		var angle_error = wrapf(desired_heading - model.heading_angle, -PI, PI)
+		var steer = clampf(angle_error * 2.2, -1.0, 1.0)
+		model.tick(1.0 / 60.0, steer)
+		var stage = model.get_stage_index()
+		if stage_times[stage] < 0.0:
+			stage_times[stage] = float(i + 1) / 60.0
+		if model.is_finished() or model.is_crashed():
+			break
+	_assert_true(model.is_finished(), "autopilot should finish before checking stage pacing")
+	for stage in range(4):
+		var start = stage_times[stage]
+		var end = stage_times[stage + 1]
+		_assert_true(end > start, "stage %s should be reached in order" % stage)
+		_assert_true(end - start >= 15.0, "stage %s should last long enough to be felt, not flash by" % stage)
+
+
 func _test_star_brightens_continuously_with_progress() -> void:
 	var model = DrivingModel.new()
 	model.reset()
@@ -155,9 +181,9 @@ func _test_driving_records_origin_shadow_samples() -> void:
 func _test_shadow_replay_appears_in_final_sprint() -> void:
 	var model = DrivingModel.new()
 	model.reset()
-	_drive_autopilot(model, 80.0)
+	_drive_autopilot(model, 105.0)
 	var shadow = model.get_shadow_state()
-	_assert_true(model.get_progress() > 0.78, "autopilot should reach the final sprint for shadow test")
+	_assert_true(model.get_progress() > 0.76, "autopilot should reach the final sprint for shadow test")
 	_assert_true(shadow.visible, "origin shadow should become visible in the final sprint")
 	_assert_true(shadow.opacity > 0.2, "origin shadow should be readable, not a hidden flag")
 	_assert_true(Vector2(shadow.car_pos).y < model.car_pos.y, "origin shadow should come from the player's earlier line")
@@ -177,7 +203,7 @@ func _test_off_track_crashes_and_freezes_progress() -> void:
 func _test_autopilot_can_reach_finish_and_ending() -> void:
 	var model = DrivingModel.new()
 	model.reset()
-	_drive_autopilot(model, 95.0)
+	_drive_autopilot(model, 120.0)
 	_assert_true(model.is_finished(), "a kept line should reach the finish")
 	_assert_true(not model.is_crashed(), "a kept line should not crash")
 	_assert_true(model.get_star_brightness() > 0.95, "the North Star should be bright at the finish")

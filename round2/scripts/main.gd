@@ -79,7 +79,7 @@ func _draw_world(size: Vector2, progress: float, focus: float, zoom: float) -> v
 	var ground_top = lerpf(horizon, 0.0, topdown)
 	draw_rect(Rect2(Vector2(0, ground_top), Vector2(size.x, size.y - ground_top)), Color(0.045, 0.058, 0.04).lerp(Color(0.07, 0.09, 0.06), smoothstep(0.08, 0.5, progress)))
 
-	var grid_alpha = lerpf(0.13, 0.035, focus)
+	var grid_alpha = (1.0 - smoothstep(0.42, 0.64, progress)) * lerpf(0.11, 0.025, focus)
 	for i in range(-8, 9):
 		var x0 = float(i) * 260.0
 		_draw_world_line(Vector2(x0, model.car_pos.y - 900.0), Vector2(x0, model.car_pos.y + 1300.0), size, zoom, Color(0.72, 0.68, 0.48, grid_alpha), 1.0)
@@ -145,7 +145,7 @@ func _draw_roads(size: Vector2, progress: float, focus: float, zoom: float) -> v
 	for path in paths:
 		if int(path.id) == 0:
 			continue
-		var points: PackedVector2Array = path.points
+		var points := _visual_road_points(path.points)
 		var body = _road_color(progress, int(path.id))
 		var edge = Color(0.72, 0.66, 0.47, 0.64)
 		_draw_road_ribbon(points, float(path.width), size, zoom, body, edge)
@@ -153,13 +153,50 @@ func _draw_roads(size: Vector2, progress: float, focus: float, zoom: float) -> v
 	for path in paths:
 		if int(path.id) != 0:
 			continue
-		var points: PackedVector2Array = path.points
+		var points := _visual_road_points(path.points)
 		var body = _road_color(progress, int(path.id))
 		var edge = Color(0.72, 0.66, 0.47, 0.64)
 		_draw_road_ribbon(points, float(path.width), size, zoom, body, edge)
 		_draw_road_caps(points, float(path.width), size, zoom, body)
 	for path in paths:
-		_draw_center_dashes(path.points, size, zoom, progress)
+		_draw_center_dashes(_visual_road_points(path.points), size, zoom, progress)
+
+
+func _visual_road_points(points: PackedVector2Array) -> PackedVector2Array:
+	if points.size() < 3:
+		return points
+	var closed = points[0].distance_to(points[points.size() - 1]) < 1.0
+	var segment_count = points.size() - 1
+	var result := PackedVector2Array()
+	for i in range(segment_count):
+		var p0 = _road_control_point(points, i - 1, closed)
+		var p1 = _road_control_point(points, i, closed)
+		var p2 = _road_control_point(points, i + 1, closed)
+		var p3 = _road_control_point(points, i + 2, closed)
+		var steps = maxi(3, int(ceil(p1.distance_to(p2) / 95.0)))
+		for step in range(steps):
+			if i > 0 and step == 0:
+				continue
+			var t = float(step) / float(steps)
+			result.append(_catmull_rom(p0, p1, p2, p3, t))
+	if closed:
+		result.append(result[0])
+	else:
+		result.append(points[points.size() - 1])
+	return result
+
+
+func _road_control_point(points: PackedVector2Array, index: int, closed: bool) -> Vector2:
+	if closed:
+		var count = points.size() - 1
+		return points[posmod(index, count)]
+	return points[clampi(index, 0, points.size() - 1)]
+
+
+func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
+	var t2 = t * t
+	var t3 = t2 * t
+	return (p1 * 2.0 + (p2 - p0) * t + (p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3) * t2 + (-p0 + p1 * 3.0 - p2 * 3.0 + p3) * t3) * 0.5
 
 
 func _draw_road_caps(points: PackedVector2Array, half_width: float, size: Vector2, zoom: float, body: Color) -> void:
@@ -242,9 +279,9 @@ func _draw_origin_shadow(size: Vector2, focus: float, zoom: float) -> void:
 
 
 func _draw_finish_gate(size: Vector2, progress: float, focus: float, zoom: float) -> void:
-	if progress < 0.78 or model.is_finished():
+	if progress < 0.76 or model.is_finished():
 		return
-	var a = smoothstep(0.78, 0.98, progress)
+	var a = smoothstep(0.76, 0.98, progress)
 	var left = _world_to_screen(Vector2(-260.0, model.FINISH_DISTANCE), size, zoom)
 	var right = _world_to_screen(Vector2(260.0, model.FINISH_DISTANCE), size, zoom)
 	var c = Color(1.0, 0.96, 0.74, a)
@@ -312,6 +349,7 @@ func _draw_tire_traces(pos: Vector2, angle: float, scale: float, alpha: float) -
 func _draw_car_body(pos: Vector2, angle: float, steer: float, body: Color, edge: Color, scale: float) -> void:
 	var w = 72.0 * scale
 	var h = 116.0 * scale
+	_draw_rotated_ellipse(pos + Vector2(0.0, h * 0.08).rotated(angle), angle, Vector2(w * 0.86, h * 0.64), Color(0.0, 0.0, 0.0, body.a * 0.28))
 	var body_points: Array[Vector2] = [
 		Vector2(-w * 0.44, h * 0.36),
 		Vector2(-w * 0.52, -h * 0.08),
@@ -329,6 +367,7 @@ func _draw_car_body(pos: Vector2, angle: float, steer: float, body: Color, edge:
 	_draw_rotated_polygon(pos, body_points, angle, body)
 	_draw_rotated_line(pos, Vector2(-w * 0.36, h * 0.18), Vector2(w * 0.36, h * 0.18), angle, edge, 2.8)
 	_draw_rotated_line(pos, Vector2(-w * 0.2, -h * 0.33), Vector2(w * 0.2, -h * 0.33), angle, edge, 2.4)
+	_draw_rotated_line(pos, Vector2(0.0, h * 0.42), Vector2(0.0, -h * 0.52), angle, Color(0.0, 0.0, 0.0, body.a * 0.4), 1.8)
 	_draw_rotated_polygon(pos, [
 		Vector2(-w * 0.26, -h * 0.13),
 		Vector2(-w * 0.16, -h * 0.36),
@@ -341,6 +380,12 @@ func _draw_car_body(pos: Vector2, angle: float, steer: float, body: Color, edge:
 	_draw_wheel(pos, Vector2(w * 0.55, -h * 0.26), angle + steer * 0.7, wheel, wheel_edge, 15.0 * scale, 34.0 * scale)
 	_draw_wheel(pos, Vector2(-w * 0.52, h * 0.26), angle, wheel, wheel_edge, 16.0 * scale, 36.0 * scale)
 	_draw_wheel(pos, Vector2(w * 0.52, h * 0.26), angle, wheel, wheel_edge, 16.0 * scale, 36.0 * scale)
+	var head = Color(1.0, 0.88, 0.46, body.a * 0.92)
+	var tail = Color(0.75, 0.08, 0.05, body.a * 0.72)
+	_draw_rotated_line(pos, Vector2(-w * 0.15, -h * 0.51), Vector2(-w * 0.04, -h * 0.55), angle, head, 3.0)
+	_draw_rotated_line(pos, Vector2(w * 0.15, -h * 0.51), Vector2(w * 0.04, -h * 0.55), angle, head, 3.0)
+	_draw_rotated_line(pos, Vector2(-w * 0.2, h * 0.39), Vector2(-w * 0.06, h * 0.43), angle, tail, 2.4)
+	_draw_rotated_line(pos, Vector2(w * 0.2, h * 0.39), Vector2(w * 0.06, h * 0.43), angle, tail, 2.4)
 
 
 func _draw_state_overlay(size: Vector2) -> void:
@@ -439,6 +484,14 @@ func _draw_rotated_polygon(center: Vector2, local_points: Array[Vector2], angle:
 	draw_colored_polygon(points, color)
 
 
+func _draw_rotated_ellipse(center: Vector2, angle: float, radius: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(18):
+		var t = TAU * float(i) / 18.0
+		points.append(center + Vector2(cos(t) * radius.x, sin(t) * radius.y).rotated(angle))
+	draw_colored_polygon(points, color)
+
+
 func _draw_rotated_line(center: Vector2, a: Vector2, b: Vector2, angle: float, color: Color, width: float) -> void:
 	draw_line(center + a.rotated(angle), center + b.rotated(angle), color, width, true)
 
@@ -457,6 +510,8 @@ func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color
 	_draw_rotated_polygon(pos, outline, angle, Color(0.0, 0.0, 0.0, color.a))
 	_draw_rotated_polygon(pos, points, angle, color)
 	_draw_rotated_line(pos, Vector2(0.0, -wheel_h * 0.34), Vector2(0.0, wheel_h * 0.34), angle, edge, 1.4)
+	_draw_rotated_line(pos, Vector2(-wheel_w * 0.28, -wheel_h * 0.22), Vector2(-wheel_w * 0.28, wheel_h * 0.22), angle, Color(0.0, 0.0, 0.0, color.a * 0.55), 1.0)
+	_draw_rotated_line(pos, Vector2(wheel_w * 0.28, -wheel_h * 0.22), Vector2(wheel_w * 0.28, wheel_h * 0.22), angle, Color(0.0, 0.0, 0.0, color.a * 0.55), 1.0)
 
 
 func _setup_audio() -> void:
