@@ -24,6 +24,8 @@ func _run() -> void:
 	_test_camera_moves_closer_with_progress()
 	_test_road_complexity_expands_then_resolves()
 	_test_stage_profiles_match_north_star_arc()
+	_test_driving_records_origin_shadow_samples()
+	_test_shadow_replay_appears_in_final_sprint()
 	_test_off_track_crashes_and_freezes_progress()
 	_test_autopilot_can_reach_finish_and_ending()
 
@@ -109,6 +111,27 @@ func _test_stage_profiles_match_north_star_arc() -> void:
 	_assert_true(stadium.environment == "stadium", "training race should be a stadium")
 	_assert_true(final.environment == "final", "late race should read as the final sprint")
 	_assert_true(final.camera_distance < origin.camera_distance, "camera should move forward over the run")
+
+
+func _test_driving_records_origin_shadow_samples() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	_drive_autopilot(model, 20.0)
+	var samples = model.get_ghost_samples()
+	_assert_true(samples.size() >= 8, "driving should record a replay trail for the origin shadow")
+	_assert_true(samples[0].has("distance"), "ghost samples should include distance")
+	_assert_true(samples[0].has("car_x"), "ghost samples should include the player's line")
+
+
+func _test_shadow_replay_appears_in_final_sprint() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	_drive_autopilot(model, 80.0)
+	var shadow = model.get_shadow_state()
+	_assert_true(model.get_progress() > 0.78, "autopilot should reach the final sprint for shadow test")
+	_assert_true(shadow.visible, "origin shadow should become visible in the final sprint")
+	_assert_true(shadow.opacity > 0.2, "origin shadow should be readable, not a hidden flag")
+	_assert_true(shadow.source_distance < model.distance, "origin shadow should come from the player's earlier line")
 
 
 func _test_off_track_crashes_and_freezes_progress() -> void:

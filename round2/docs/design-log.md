@@ -14,8 +14,9 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Status:** first complete vertical slice implemented and steering/arc repair pass applied. It now
   uses car-like steering (front wheel angle → vehicle heading → lateral motion), visible wheels,
   staged road presentation (wilderness traces → fork noise → stadium/final track → finish gate),
-  speed ramp, continuous camera push-in, continuous North Star brightening, crash/restart, finish
-  state, white-screen ending text, generated engine/rumble/crowd audio, and Web export.
+  speed ramp, continuous camera push-in, continuous North Star brightening, origin-shadow replay in
+  the final sprint, crash/restart, finish state, white-screen ending text, generated engine/rumble/
+  crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -25,12 +26,12 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 ## Open threads
 
-- **Confirmed mechanics:** steer-by-the-star as the anchor is implemented. Shadow = ghost-replay of
-  the player's own earlier line remains a cuttable stretch item and is not in this slice.
+- **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
+  ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
 - **Needs human feel-check:** whether the heading-based steering now feels like driving a car rather
   than moving a sprite, whether the camera push-in is perceptible over a full run, whether fork noise
-  is readable without becoming unfair, whether engine audio is audible enough in Web, and whether the
-  North Star reads as destination anchor during play.
+  is readable without becoming unfair, whether engine audio is audible enough in Web, and whether
+  star + shadow together read as destination + origin anchors during play.
 
 ---
 
@@ -76,5 +77,14 @@ old wilderness path traces, expands fork noise, and draws a visible finish gate/
 `round2/builds/visual_evidence/03_growth_forks.png`,
 `round2/builds/visual_evidence/04_final_race.png`,
 `round2/builds/visual_evidence/05_ending_text.png`.
+
+### 4. Origin-shadow anchor implemented — 2026-07-05
+North-star doc says the final sprint should reveal a shadow that is also the player: past self
+arriving with present self. Implemented a lightweight replay system in the model: driving records
+distance / line / heading samples, and the final sprint exposes a `shadow_state` from the player's
+earlier line. Rendering now draws that shadow as a translucent previous car beside the current run,
+moving toward the same star and finish. Added model tests proving samples are recorded and the
+shadow becomes visible in the final sprint. Evidence remains:
+`round2/builds/visual_evidence/04_final_race.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

@@ -51,6 +51,7 @@ func _draw() -> void:
 	_draw_world(size, progress, focus)
 	_draw_star(size, progress, focus)
 	_draw_road(size, progress, focus, camera_distance)
+	_draw_origin_shadow(size, focus)
 	_draw_finish_gate(size, progress, focus)
 	_draw_car(size, focus)
 	_draw_state_overlay(size)
@@ -176,6 +177,32 @@ func _draw_car(size: Vector2, focus: float) -> void:
 		]), Color(0.035, 0.034, 0.032, hood_alpha * 0.92))
 		draw_line(Vector2(size.x * 0.5 + yaw * 0.28, y + 12.0), Vector2(size.x * 0.5 + yaw, size.y), Color(0.8, 0.76, 0.58, hood_alpha * 0.32), 2.0)
 		draw_arc(Vector2(size.x * 0.5 + yaw * 0.25, size.y - 42.0), 48.0, PI, TAU, 18, Color(0.78, 0.74, 0.58, hood_alpha * 0.55), 4.0)
+
+
+func _draw_origin_shadow(size: Vector2, focus: float) -> void:
+	var shadow = model.get_shadow_state()
+	if not bool(shadow.visible):
+		return
+	var alpha = float(shadow.opacity)
+	var base_y = lerpf(size.y * 0.71, size.y * 0.58, focus)
+	var lateral = (float(shadow.car_x) - model.car_x) * size.x * 0.22 + lerpf(90.0, 190.0, alpha)
+	var base = Vector2(size.x * 0.5 + lateral, base_y)
+	var scale = lerpf(0.78, 0.56, focus)
+	var angle = clampf(float(shadow.heading_angle) * 1.2, -0.32, 0.32)
+	var body = Color(0.0, 0.0, 0.0, alpha * 0.58)
+	var edge = Color(0.95, 0.9, 0.65, alpha * 0.58)
+	var w = 86.0 * scale
+	var h = 50.0 * scale
+	_draw_rotated_polygon(base, [
+		Vector2(-w * 0.5, h * 0.2),
+		Vector2(-w * 0.25, -h * 0.45),
+		Vector2(w * 0.25, -h * 0.45),
+		Vector2(w * 0.5, h * 0.2),
+		Vector2(w * 0.32, h * 0.5),
+		Vector2(-w * 0.32, h * 0.5),
+	], angle, body)
+	_draw_rotated_line(base, Vector2(-w * 0.42, h * 0.25), Vector2(w * 0.42, h * 0.25), angle, edge, 1.5)
+	draw_line(base + Vector2(0, h * 0.5), Vector2(size.x * 0.5, size.y * 0.94), Color(0.0, 0.0, 0.0, alpha * 0.2), 4.0)
 
 
 func _draw_state_overlay(size: Vector2) -> void:

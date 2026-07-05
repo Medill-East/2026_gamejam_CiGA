@@ -45,6 +45,7 @@ func _stage_capture() -> void:
 	scene.model.car_x = scene.model.get_road_center_at(scene.model.distance)
 	scene.model.finished = bool(capture.ending)
 	scene.model.ending_time = 2.4 if bool(capture.ending) else 0.0
+	_seed_shadow_samples()
 	if capture.has("heading"):
 		scene.model.heading_angle = float(capture.heading)
 	if capture.has("steer"):
@@ -63,3 +64,16 @@ func _save_capture() -> void:
 	var err = image.save_png(path)
 	if err != OK:
 		push_error("Failed to save %s" % path)
+
+
+func _seed_shadow_samples() -> void:
+	scene.model.ghost_samples.clear()
+	var d := 0.0
+	while d <= scene.model.distance:
+		scene.model.ghost_samples.append({
+			"distance": d,
+			"car_x": scene.model.get_road_center_at(d) * 0.82,
+			"heading_angle": sin(d / 900.0) * 0.18,
+		})
+		d += scene.model.GHOST_SAMPLE_SPACING
+	scene.model.next_ghost_distance = scene.model.distance + scene.model.GHOST_SAMPLE_SPACING

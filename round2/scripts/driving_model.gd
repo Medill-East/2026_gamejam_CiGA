@@ -9,6 +9,7 @@ const STEER_TURN_RATE := 4.2
 const STEER_RETURN_RATE := 3.0
 const HEADING_RECENTER_RATE := 0.34
 const LATERAL_RESPONSE := 3.4
+const GHOST_SAMPLE_SPACING := 150.0
 
 var distance := 0.0
 var speed := START_SPEED
@@ -16,6 +17,8 @@ var car_x := 0.0
 var lateral_velocity := 0.0
 var steer_angle := 0.0
 var heading_angle := 0.0
+var ghost_samples: Array[Dictionary] = []
+var next_ghost_distance := 0.0
 var crashed := false
 var finished := false
 var ending_time := 0.0
@@ -28,9 +31,12 @@ func reset() -> void:
 	lateral_velocity = 0.0
 	steer_angle = 0.0
 	heading_angle = 0.0
+	ghost_samples.clear()
+	next_ghost_distance = 0.0
 	crashed = false
 	finished = false
 	ending_time = 0.0
+	_record_ghost_samples()
 
 
 func tick(delta: float, steer_input: float) -> void:
@@ -59,6 +65,7 @@ func tick(delta: float, steer_input: float) -> void:
 	lateral_velocity = sin(heading_angle) * LATERAL_RESPONSE * (0.52 + speed_ratio * 0.75)
 	car_x += lateral_velocity * delta
 	distance += speed * delta
+	_record_ghost_samples()
 
 	if absf(get_lateral_offset()) > OFF_TRACK_LIMIT:
 		crashed = true
@@ -138,6 +145,32 @@ func get_stage_profile_at_progress(progress: float) -> Dictionary:
 	}
 
 
+func get_ghost_samples() -> Array[Dictionary]:
+	return ghost_samples.duplicate(true)
+
+
+func get_shadow_state() -> Dictionary:
+	var p = get_progress()
+	var opacity = smoothstep(0.78, 0.93, p)
+	if opacity <= 0.01 or ghost_samples.is_empty():
+		return {
+			"visible": false,
+			"opacity": 0.0,
+			"source_distance": 0.0,
+			"car_x": 0.0,
+			"heading_angle": 0.0,
+		}
+	var source_distance = clampf(distance * 0.42, 0.0, maxf(0.0, distance - GHOST_SAMPLE_SPACING))
+	var sample = _ghost_sample_at(source_distance)
+	return {
+		"visible": true,
+		"opacity": opacity,
+		"source_distance": sample.distance,
+		"car_x": sample.car_x,
+		"heading_angle": sample.heading_angle,
+	}
+
+
 func get_stage_index() -> int:
 	var p = get_progress()
 	if finished:
@@ -203,3 +236,24 @@ func _stage_index_for_progress(progress: float) -> int:
 
 func _star_brightness_for_progress(progress: float) -> float:
 	return clampf(0.015 + 0.985 * pow(clampf(progress, 0.0, 1.0), 1.2), 0.015, 1.0)
+
+
+func _record_ghost_samples() -> void:
+	while distance >= next_ghost_distance:
+		ghost_samples.append({
+			"distance": next_ghost_distance,
+			"car_x": car_x,
+			"heading_angle": heading_angle,
+		})
+		next_ghost_distance += GHOST_SAMPLE_SPACING
+
+
+func _ghost_sample_at(sample_distance: float) -> Dictionary:
+	var best = ghost_samples[0]
+	var best_delta = absf(float(best.distance) - sample_distance)
+	for sample in ghost_samples:
+		var delta = absf(float(sample.distance) - sample_distance)
+		if delta < best_delta:
+			best = sample
+			best_delta = delta
+	return best
