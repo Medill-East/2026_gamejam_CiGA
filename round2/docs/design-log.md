@@ -21,10 +21,12 @@ Claude owns the verified tree-state line. 无涘 = director.
   crossings / a loop / branch exits that all merge before the stadium, off-road detection against the
   nearest road, fixed world road markings that no longer change with the player's chosen path,
   smoothed visual road curves, reduced near-camera road seams, a continuous camera arc (early
-  overhead map view → chase view → near first-person hood view), wilderness marks with fading debug
-  grid, stadium rails / crowd blocks, continuous North Star brightening, origin-shadow replay in the
-  final sprint, crash/restart, finish state, final-stage heartbeat + crowd audio swell, white fade,
-  flatline tone, ending text, generated engine/rumble/crowd audio, and Web export.
+  overhead map view → chase view → near first-person hood view), a tested focus/pressure overlay
+  that narrows the late view and strengthens final speed lines, wilderness marks with fading debug
+  grid, stadium rails / crowd blocks plus a simple arena gate, continuous North Star brightening,
+  origin-shadow replay in the final sprint, crash/restart, finish state, final-stage heartbeat +
+  crowd audio swell, white fade, flatline tone, ending text, generated engine/rumble/crowd audio, and
+  Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -40,7 +42,8 @@ Claude owns the verified tree-state line. 无涘 = director.
   overlong, whether the growth road network reads as "many valid routes that converge" instead of
   visual clutter, whether the larger wheel-readable car plus stronger damping / longer wheelbase now
   gives enough tire grip, whether the new lateral camera lag makes steering feel like turning instead
-  of translation, whether field → stadium transition is clear enough in motion, whether final
+  of translation, whether the focus/pressure overlay makes the camera push-in feel intentional rather
+  than only darker, whether field → stadium transition is clear enough in motion, whether final
   heartbeat + crowd swell + white fade lands emotionally, whether engine audio is audible enough in
   Web, and whether star + shadow together read as destination + origin anchors during play.
 
@@ -177,5 +180,16 @@ that leaves the camera slightly behind the steering direction; the car presses t
 chase camera catches up. The smoke capture harness now initializes `camera_pos` and advances
 `_update_camera()` so `02_turning_car.png` reflects this live presentation behavior. Evidence:
 `round2/builds/visual_evidence/02_turning_car.png`.
+
+### 12. Camera focus and speed-pressure pass — 2026-07-05
+Continued against the north-star requirement that the camera should visibly pull forward, narrow, and
+focus as the race accelerates. Added presentation tests for `_focus_vignette_alpha()` and
+`_speed_pressure_alpha()` so late-game narrowing / pressure cannot silently collapse back to a pure
+projection-number change. The main scene now draws a lightweight focus overlay: side vignettes narrow
+the late view, final speed lines strengthen with speed and progress, and the stadium transition has a
+simple arena gate so the field-to-track change is not only side rails. Evidence refreshed:
+`round2/builds/visual_evidence/01_start.png`,
+`round2/builds/visual_evidence/04_final_race.png`,
+`round2/builds/visual_evidence/05_ending_text.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

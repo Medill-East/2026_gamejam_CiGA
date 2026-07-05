@@ -78,6 +78,7 @@ func _draw() -> void:
 	_draw_origin_shadow(size, focus, zoom)
 	_draw_finish_gate(size, progress, focus, zoom)
 	_draw_car(size, focus)
+	_draw_focus_pressure(size, progress, focus)
 	_draw_state_overlay(size)
 
 
@@ -134,6 +135,17 @@ func _draw_stadium_marks(size: Vector2, progress: float, zoom: float) -> void:
 		var p = _world_to_screen(Vector2(side * (830.0 + float(i % 4) * 52.0), y), size, zoom)
 		var w = 18.0 + float(i % 3) * 8.0
 		draw_rect(Rect2(p - Vector2(w * 0.5, 3.0), Vector2(w, 6.0)), Color(0.8, 0.74, 0.55, a * 0.42))
+	var gate_alpha = smoothstep(0.48, 0.62, progress) * (1.0 - smoothstep(0.72, 0.86, progress))
+	if gate_alpha > 0.01:
+		var y_front = model.car_pos.y + lerpf(820.0, 1320.0, smoothstep(0.5, 0.7, progress))
+		var left_bottom = _world_to_screen(Vector2(-640.0, y_front), size, zoom)
+		var right_bottom = _world_to_screen(Vector2(640.0, y_front), size, zoom)
+		var left_top = _world_to_screen(Vector2(-380.0, y_front + 420.0), size, zoom)
+		var right_top = _world_to_screen(Vector2(380.0, y_front + 420.0), size, zoom)
+		var c = Color(0.82, 0.76, 0.56, gate_alpha * 0.52)
+		draw_line(left_bottom, left_top, c, 8.0, true)
+		draw_line(right_bottom, right_top, c, 8.0, true)
+		draw_line(left_top, right_top, c, 7.0, true)
 
 
 func _draw_star(size: Vector2, progress: float, focus: float, zoom: float) -> void:
@@ -320,7 +332,39 @@ func _draw_car(size: Vector2, focus: float) -> void:
 	for i in range(9):
 		var offset = (float(i) - 4.0) * 46.0
 		var y = size.y * 0.78 + fmod(time_alive * (260.0 + model.speed * 1.1) + float(i) * 61.0, 180.0)
-		draw_line(Vector2(size.x * 0.5 + offset, y), Vector2(size.x * 0.5 + offset * 1.15, y + 78.0), Color(0.96, 0.9, 0.62, 0.08 * speed_alpha), 2.0)
+		draw_line(Vector2(size.x * 0.5 + offset, y), Vector2(size.x * 0.5 + offset * 1.15, y + 78.0), Color(0.96, 0.9, 0.62, 0.07 * speed_alpha), 2.0)
+
+
+func _draw_focus_pressure(size: Vector2, progress: float, focus: float) -> void:
+	var vignette = _focus_vignette_alpha(focus)
+	if vignette > 0.01:
+		for i in range(7):
+			var t = float(i) / 6.0
+			var band = lerpf(0.035, 0.24, t) * size.x * focus
+			var alpha = vignette * (1.0 - t * 0.72)
+			draw_rect(Rect2(Vector2.ZERO, Vector2(band, size.y)), Color(0.0, 0.0, 0.0, alpha))
+			draw_rect(Rect2(Vector2(size.x - band, 0.0), Vector2(band, size.y)), Color(0.0, 0.0, 0.0, alpha))
+		var top_alpha = vignette * smoothstep(0.45, 0.95, focus) * 0.55
+		draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, size.y * 0.1)), Color(0.0, 0.0, 0.0, top_alpha))
+	var pressure = _speed_pressure_alpha(progress, clampf(model.speed / DrivingModel.MAX_SPEED, 0.0, 1.0))
+	if pressure <= 0.01:
+		return
+	for i in range(14):
+		var side = -1.0 if i % 2 == 0 else 1.0
+		var lane = float(i / 2) / 7.0
+		var x0 = size.x * 0.5 + side * lerpf(size.x * 0.18, size.x * 0.48, lane)
+		var y0 = fmod(time_alive * lerpf(560.0, 980.0, pressure) + float(i) * 79.0, size.y + 220.0) - 130.0
+		var x1 = x0 + side * lerpf(26.0, 96.0, focus)
+		var y1 = y0 + lerpf(80.0, 170.0, focus)
+		draw_line(Vector2(x0, y0), Vector2(x1, y1), Color(0.95, 0.9, 0.62, pressure * 0.16), 2.2, true)
+
+
+func _focus_vignette_alpha(focus: float) -> float:
+	return smoothstep(0.22, 0.92, focus) * 0.24
+
+
+func _speed_pressure_alpha(progress: float, speed_ratio: float) -> float:
+	return smoothstep(0.52, 1.0, progress) * smoothstep(0.42, 0.98, speed_ratio) * 0.42
 
 
 func _draw_hood(size: Vector2, focus: float) -> void:

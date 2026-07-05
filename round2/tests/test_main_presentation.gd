@@ -15,6 +15,12 @@ func _init() -> void:
 	if not scene.has_method("_update_camera"):
 		_fail_and_quit(scene, "main scene should expose _update_camera(delta) for presentation tests")
 		return
+	if not scene.has_method("_focus_vignette_alpha"):
+		_fail_and_quit(scene, "main scene should expose _focus_vignette_alpha(focus) so camera narrowing is testable")
+		return
+	if not scene.has_method("_speed_pressure_alpha"):
+		_fail_and_quit(scene, "main scene should expose _speed_pressure_alpha(progress, speed_ratio) so final pressure is testable")
+		return
 	scene.camera_pos = scene.model.car_pos
 	for i in range(36):
 		scene.model.tick(1.0 / 60.0, 1.0)
@@ -23,6 +29,8 @@ func _init() -> void:
 	var screen = scene._world_to_screen(scene.model.car_pos, Vector2(1280.0, 720.0), scene._world_zoom(scene.model.get_camera_focus()))
 	_assert_true(camera_lag > 12.0, "camera x should lag behind the turning car, not stay pinned to it (lag %.2f)" % camera_lag)
 	_assert_true(absf(screen.x - 640.0) > 8.0, "turning car should drift within the screen before the chase camera catches up (screen x %.2f)" % screen.x)
+	_assert_true(scene._focus_vignette_alpha(0.9) > scene._focus_vignette_alpha(0.1) + 0.2, "late camera focus should visibly narrow the view")
+	_assert_true(scene._speed_pressure_alpha(0.9, 0.95) > scene._speed_pressure_alpha(0.1, 0.35) + 0.18, "late race should add stronger speed pressure than origin")
 	root.remove_child(scene)
 	scene.free()
 	if failures.is_empty():
