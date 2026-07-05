@@ -12,6 +12,7 @@ var finish_sound_played := false
 var crash_sound_played := false
 var engine_phase := 0.0
 var rumble_phase := 0.0
+var camera_heading := 0.0
 
 
 func _ready() -> void:
@@ -27,9 +28,11 @@ func _process(delta: float) -> void:
 		time_alive = 0.0
 		finish_sound_played = false
 		crash_sound_played = false
+		camera_heading = 0.0
 
 	var steer = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 	model.tick(delta, steer)
+	camera_heading = lerpf(camera_heading, model.heading_angle, 1.0 - exp(-delta * 2.6))
 	time_alive += delta
 
 	if model.is_crashed() and not crash_sound_played:
@@ -117,7 +120,7 @@ func _draw_road(size: Vector2, progress: float, focus: float, camera_distance: f
 		var y = horizon + pow(near, lerpf(1.82, 1.38, focus)) * (size.y - horizon + 150.0)
 		var near_width = size.x * lerpf(0.78, 1.12, 1.0 - camera_distance)
 		var road_width = lerpf(38.0, near_width, pow(near, lerpf(1.2, 0.92, focus)))
-		var heading_push = -model.heading_angle * road_width * (0.28 + near * 1.15)
+		var heading_push = -camera_heading * road_width * (0.28 + near * 1.15)
 		var center_offset = (model.get_road_center_at(d) - model.car_x) * road_width * (0.55 + near * 0.55) + heading_push
 		var center = Vector2(size.x * 0.5 + center_offset, y)
 		var left = center + Vector2(-road_width * 0.5, 0)
@@ -144,7 +147,7 @@ func _draw_car(size: Vector2, focus: float) -> void:
 		var base = Vector2(size.x * 0.5, size.y - lerpf(88.0, 122.0, focus))
 		var car_w = lerpf(96.0, 122.0, focus)
 		var car_h = lerpf(58.0, 70.0, focus)
-		var angle = clampf(model.heading_angle * 1.3, -0.42, 0.42)
+		var angle = clampf((model.heading_angle - camera_heading) * 2.4 + camera_heading * 0.25, -0.52, 0.52)
 		var body = Color(0.075, 0.072, 0.066, third_person_alpha)
 		var edge = Color(0.9, 0.84, 0.58, third_person_alpha * 0.85)
 		_draw_rotated_polygon(base, [
@@ -162,10 +165,11 @@ func _draw_car(size: Vector2, focus: float) -> void:
 		_draw_wheel(base, Vector2(car_w * 0.38, -car_h * 0.2), angle + front_turn, wheel_color, car_w * 0.13, car_h * 0.28)
 		_draw_wheel(base, Vector2(-car_w * 0.4, car_h * 0.28), angle, wheel_color, car_w * 0.14, car_h * 0.3)
 		_draw_wheel(base, Vector2(car_w * 0.4, car_h * 0.28), angle, wheel_color, car_w * 0.14, car_h * 0.3)
+		_draw_tire_traces(base, car_w, car_h, angle, third_person_alpha)
 
 	var hood_alpha = smoothstep(0.36, 0.76, focus)
 	if hood_alpha > 0.02:
-		var yaw = clampf(model.heading_angle * 135.0, -100.0, 100.0)
+		var yaw = clampf(camera_heading * 135.0, -100.0, 100.0)
 		var hood_h = lerpf(96.0, 170.0, hood_alpha)
 		var hood_w = lerpf(size.x * 0.56, size.x * 0.94, hood_alpha)
 		var y = size.y - hood_h * 0.62
@@ -177,7 +181,7 @@ func _draw_car(size: Vector2, focus: float) -> void:
 		]), Color(0.035, 0.034, 0.032, hood_alpha * 0.92))
 		draw_line(Vector2(size.x * 0.5 + yaw * 0.28, y + 12.0), Vector2(size.x * 0.5 + yaw, size.y), Color(0.8, 0.76, 0.58, hood_alpha * 0.32), 2.0)
 		draw_arc(Vector2(size.x * 0.5 + yaw * 0.25, size.y - 42.0), 48.0, PI, TAU, 18, Color(0.78, 0.74, 0.58, hood_alpha * 0.55), 4.0)
-		var steer_mark = clampf(model.steer_angle * 95.0, -48.0, 48.0)
+		var steer_mark = clampf(model.steer_angle * 120.0, -60.0, 60.0)
 		draw_line(Vector2(size.x * 0.5 + yaw * 0.25, size.y - 42.0), Vector2(size.x * 0.5 + yaw * 0.25 + steer_mark, size.y - 72.0), Color(0.78, 0.74, 0.58, hood_alpha * 0.48), 3.0)
 
 
@@ -286,7 +290,8 @@ func _draw_rotated_line(center: Vector2, a: Vector2, b: Vector2, angle: float, c
 
 
 func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color, wheel_w: float, wheel_h: float) -> void:
-	var pos = center + local_pos.rotated(clampf(model.heading_angle * 1.3, -0.42, 0.42))
+	var body_angle = clampf((model.heading_angle - camera_heading) * 2.4 + camera_heading * 0.25, -0.52, 0.52)
+	var pos = center + local_pos.rotated(body_angle)
 	_draw_rotated_polygon(pos, [
 		Vector2(-wheel_w * 0.5, -wheel_h * 0.5),
 		Vector2(wheel_w * 0.5, -wheel_h * 0.5),
@@ -294,6 +299,18 @@ func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color
 		Vector2(-wheel_w * 0.5, wheel_h * 0.5),
 	], angle, color)
 	_draw_rotated_line(pos, Vector2(0.0, -wheel_h * 0.42), Vector2(0.0, wheel_h * 0.42), angle, Color(0.92, 0.86, 0.58, color.a * 0.5), 1.2)
+
+
+func _draw_tire_traces(base: Vector2, car_w: float, car_h: float, angle: float, alpha: float) -> void:
+	var trace_alpha = clampf(absf(model.lateral_velocity) * 0.22 + absf(model.steer_angle) * 0.18, 0.0, 0.35) * alpha
+	if trace_alpha <= 0.01:
+		return
+	var rear_left = base + Vector2(-car_w * 0.38, car_h * 0.46).rotated(angle)
+	var rear_right = base + Vector2(car_w * 0.38, car_h * 0.46).rotated(angle)
+	var backward = Vector2(0.0, 1.0).rotated(angle) * (42.0 + absf(model.lateral_velocity) * 16.0)
+	var c = Color(0.02, 0.018, 0.014, trace_alpha)
+	draw_line(rear_left, rear_left + backward, c, 3.0)
+	draw_line(rear_right, rear_right + backward, c, 3.0)
 
 
 func _setup_audio() -> void:

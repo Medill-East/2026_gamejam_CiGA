@@ -14,9 +14,9 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Status:** first complete vertical slice implemented and steering/arc repair pass applied. It now
   uses car-like steering (front wheel angle → vehicle heading → lateral motion), visible wheels,
   staged road presentation (wilderness traces → fork noise → stadium/final track → finish gate),
-  speed ramp, stronger continuous camera push-in, continuous North Star brightening, origin-shadow
-  replay in the final sprint, crash/restart, finish state, white-screen ending text, generated
-  engine/rumble/crowd audio, and Web export.
+  speed ramp, chase-camera heading lag, tire traces, stronger continuous camera push-in, continuous
+  North Star brightening, origin-shadow replay in the final sprint, crash/restart, finish state,
+  white-screen ending text, generated engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
@@ -29,9 +29,10 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Confirmed mechanics:** steer-by-the-star as destination anchor is implemented. Shadow =
   ghost-replay of the player's earlier line is implemented in the final sprint as the origin anchor.
 - **Needs human feel-check:** whether the heading-based steering now feels like driving a car rather
-  than moving a sprite, whether the stronger camera push-in is perceptible over a full run, whether
-  fork noise is readable without becoming unfair, whether engine audio is audible enough in Web, and
-  whether star + shadow together read as destination + origin anchors during play.
+  than moving a sprite, whether the chase-camera lag improves turn feel, whether the stronger camera
+  push-in is perceptible over a full run, whether fork noise is readable without becoming unfair,
+  whether engine audio is audible enough in Web, and whether star + shadow together read as
+  destination + origin anchors during play.
 
 ---
 
@@ -93,5 +94,12 @@ lateral camera drift. Strengthened the visible steering cues: wheel and body out
 road yaw reacts more strongly to vehicle heading, the hood/cockpit view shows a steering mark, and
 the final camera distance moves closer. Evidence screenshot `02_turning_car.png` now shows the car
 body and wheels angled against a yawing road rather than a flat horizontal bar.
+
+### 6. Chase-camera turn feel pass — 2026-07-05
+Further reduced the "sideways sprite" reading by separating vehicle heading from camera heading.
+The car now turns first, while the chase camera catches up with lag; the road uses camera heading
+instead of raw vehicle heading, so steering begins as a visible car/body/steering response rather
+than immediate screen translation. Added tire traces behind the rear wheels and strengthened the hood
+steering mark. Evidence: refreshed `round2/builds/visual_evidence/02_turning_car.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->
