@@ -14,11 +14,13 @@ var engine_phase := 0.0
 var rumble_phase := 0.0
 var heartbeat_phase := 0.0
 var camera_angle := 0.0
+var camera_pos := Vector2.ZERO
 
 
 func _ready() -> void:
 	model.reset()
 	camera_angle = model.heading_angle
+	camera_pos = model.car_pos
 	_setup_audio()
 	set_process(true)
 	queue_redraw()
@@ -31,6 +33,7 @@ func _process(delta: float) -> void:
 		finish_sound_played = false
 		crash_sound_played = false
 		camera_angle = model.heading_angle
+		camera_pos = model.car_pos
 
 	var steer = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 	var throttle = 0.86
@@ -40,9 +43,7 @@ func _process(delta: float) -> void:
 	if InputMap.has_action("brake"):
 		brake = Input.get_action_strength("brake")
 	model.tick(delta, steer, throttle, brake)
-	var focus = model.get_camera_focus()
-	var camera_follow_rate = lerpf(0.95, 5.2, focus)
-	camera_angle = lerp_angle(camera_angle, model.heading_angle, 1.0 - exp(-delta * camera_follow_rate))
+	_update_camera(delta)
 	time_alive += delta
 
 	if model.is_crashed() and not crash_sound_played:
@@ -54,6 +55,16 @@ func _process(delta: float) -> void:
 
 	_push_engine_audio(delta)
 	queue_redraw()
+
+
+func _update_camera(delta: float) -> void:
+	var focus = model.get_camera_focus()
+	var camera_follow_rate = lerpf(0.95, 5.2, focus)
+	camera_angle = lerp_angle(camera_angle, model.heading_angle, 1.0 - exp(-delta * camera_follow_rate))
+	var lateral_follow_rate = lerpf(1.15, 6.4, focus)
+	var turn_bias = clampf(model.steer_angle / DrivingModel.MAX_STEER_ANGLE, -1.0, 1.0) * lerpf(96.0, 34.0, focus)
+	camera_pos.x = lerpf(camera_pos.x, model.car_pos.x - turn_bias, 1.0 - exp(-delta * lateral_follow_rate))
+	camera_pos.y = model.car_pos.y
 
 
 func _draw() -> void:
@@ -433,7 +444,7 @@ func _world_to_screen(world: Vector2, size: Vector2, zoom: float) -> Vector2:
 
 
 func _camera_space(world: Vector2) -> Vector2:
-	var rel = world - model.car_pos
+	var rel = world - camera_pos
 	var forward = Vector2(sin(camera_angle), cos(camera_angle)).normalized()
 	var right = Vector2(forward.y, -forward.x).normalized()
 	return Vector2(rel.dot(right), rel.dot(forward))

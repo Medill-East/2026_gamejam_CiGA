@@ -46,11 +46,15 @@ func _stage_capture() -> void:
 	scene.model.finished = bool(capture.ending)
 	scene.model.ending_time = 2.4 if bool(capture.ending) else 0.0
 	scene.camera_angle = scene.model.heading_angle
+	scene.camera_pos = scene.model.car_pos
 	_seed_shadow_samples()
 	if capture.has("heading"):
 		scene.model.heading_angle += float(capture.heading)
 	if capture.has("steer"):
 		scene.model.steer_angle = float(capture.steer)
+	if scene.has_method("_update_camera"):
+		for i in range(18):
+			scene._update_camera(1.0 / 60.0)
 	scene.queue_redraw()
 
 

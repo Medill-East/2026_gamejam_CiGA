@@ -14,7 +14,8 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Status:** complete round2 racing vertical slice implemented with an extended ~100s run whose four
   stages each have at least 15s of model-tested breathing room. It now uses
   bicycle-like steering (front wheel angle → vehicle heading → world movement), slower early camera
-  follow so the car visibly turns before the world catches up, a larger outlined car with visible
+  angle follow plus lateral camera-position lag / turn-framing so the car visibly presses to one
+  side before the chase camera catches up, a larger outlined car with visible
   front/rear, wheels, tire tread, windshield, contact shadow, and tire traces, stronger damping /
   longer wheelbase for less plastic steering, a 7-path world-space road graph with branches /
   crossings / a loop / branch exits that all merge before the stadium, off-road detection against the
@@ -27,7 +28,7 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
-- **Verification backbone:** `round2/tests/run_checks.sh` covers model + parse safety;
+- **Verification backbone:** `round2/tests/run_checks.sh` covers model + presentation + parse safety;
   `round2/tests/run_export_check.sh` proves Web artifacts; `round2/tests/capture_smoke.gd` writes
   lightweight evidence PNGs for start / turning car / growth forks / final race / ending.
 
@@ -38,7 +39,8 @@ Claude owns the verified tree-state line. 无涘 = director.
 - **Needs human feel-check:** whether the extended ~100s route now has enough pacing without feeling
   overlong, whether the growth road network reads as "many valid routes that converge" instead of
   visual clutter, whether the larger wheel-readable car plus stronger damping / longer wheelbase now
-  gives enough tire grip, whether field → stadium transition is clear enough in motion, whether final
+  gives enough tire grip, whether the new lateral camera lag makes steering feel like turning instead
+  of translation, whether field → stadium transition is clear enough in motion, whether final
   heartbeat + crowd swell + white fade lands emotionally, whether engine audio is audible enough in
   Web, and whether star + shadow together read as destination + origin anchors during play.
 
@@ -164,5 +166,16 @@ so wilderness and stadium dressing carry more of the scene. Evidence refreshed:
 `round2/builds/visual_evidence/03_growth_roads.png`,
 `round2/builds/visual_evidence/04_final_race.png`,
 `round2/builds/visual_evidence/05_ending_text.png`.
+
+### 11. Lateral chase-camera lag — 2026-07-05
+The remaining "it still feels like sliding" root cause was presentation-side: the camera position was
+always pinned to the car, so even correct heading / wheel logic kept the car nearly fixed at screen
+center. Added a presentation test that fails unless a sustained turn creates measurable horizontal
+camera lag and visible screen drift, then introduced `camera_pos` plus `_update_camera(delta)` in the
+main scene. The camera now follows angle and lateral position separately, with a turn-framing bias
+that leaves the camera slightly behind the steering direction; the car presses to one side before the
+chase camera catches up. The smoke capture harness now initializes `camera_pos` and advances
+`_update_camera()` so `02_turning_car.png` reflects this live presentation behavior. Evidence:
+`round2/builds/visual_evidence/02_turning_car.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->
