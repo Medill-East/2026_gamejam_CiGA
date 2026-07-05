@@ -4,14 +4,18 @@ const FINISH_DISTANCE := 9600.0
 const OFF_TRACK_LIMIT := 1.22
 const START_SPEED := 88.0
 const MAX_SPEED := 285.0
-const MAX_LATERAL_SPEED := 1.7
-const LATERAL_ACCEL := 4.2
-const LATERAL_DRAG := 1.55
+const MAX_STEER_ANGLE := 0.55
+const STEER_TURN_RATE := 4.2
+const STEER_RETURN_RATE := 3.0
+const HEADING_RECENTER_RATE := 0.34
+const LATERAL_RESPONSE := 3.4
 
 var distance := 0.0
 var speed := START_SPEED
 var car_x := 0.0
 var lateral_velocity := 0.0
+var steer_angle := 0.0
+var heading_angle := 0.0
 var crashed := false
 var finished := false
 var ending_time := 0.0
@@ -22,6 +26,8 @@ func reset() -> void:
 	speed = START_SPEED
 	car_x = 0.0
 	lateral_velocity = 0.0
+	steer_angle = 0.0
+	heading_angle = 0.0
 	crashed = false
 	finished = false
 	ending_time = 0.0
@@ -39,10 +45,18 @@ func tick(delta: float, steer_input: float) -> void:
 	var offset = get_lateral_offset()
 	var line_quality = 1.0 - clampf(absf(offset) / OFF_TRACK_LIMIT, 0.0, 1.0) * 0.36
 	speed = move_toward(speed, target_speed * line_quality, delta * 120.0)
-	var target_lateral_velocity = clampf(steer_input, -1.0, 1.0) * MAX_LATERAL_SPEED
-	lateral_velocity = move_toward(lateral_velocity, target_lateral_velocity, LATERAL_ACCEL * delta)
+	var input = clampf(steer_input, -1.0, 1.0)
+	var target_steer = input * MAX_STEER_ANGLE
 	if absf(steer_input) < 0.05:
-		lateral_velocity = move_toward(lateral_velocity, 0.0, LATERAL_DRAG * delta)
+		steer_angle = move_toward(steer_angle, 0.0, STEER_RETURN_RATE * delta)
+	else:
+		steer_angle = move_toward(steer_angle, target_steer, STEER_TURN_RATE * delta)
+	var speed_ratio = clampf(speed / MAX_SPEED, 0.0, 1.0)
+	heading_angle += steer_angle * (0.9 + speed_ratio * 1.25) * delta
+	if absf(steer_angle) < 0.04:
+		heading_angle = move_toward(heading_angle, 0.0, HEADING_RECENTER_RATE * delta)
+	heading_angle = clampf(heading_angle, -0.72, 0.72)
+	lateral_velocity = sin(heading_angle) * LATERAL_RESPONSE * (0.52 + speed_ratio * 0.75)
 	car_x += lateral_velocity * delta
 	distance += speed * delta
 
@@ -93,6 +107,37 @@ func get_road_complexity_at_progress(progress: float) -> float:
 	return clampf(opens * (1.0 - resolves), 0.0, 1.0)
 
 
+func get_stage_profile_at_progress(progress: float) -> Dictionary:
+	var p = clampf(progress, 0.0, 1.0)
+	if p < 0.24:
+		return {
+			"environment": "wilderness",
+			"branch_count": 1,
+			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"color_saturation": 0.08,
+		}
+	if p < 0.52:
+		return {
+			"environment": "wilderness_forks",
+			"branch_count": 5,
+			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"color_saturation": 0.28,
+		}
+	if p < 0.78:
+		return {
+			"environment": "stadium",
+			"branch_count": 1,
+			"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+			"color_saturation": 0.52,
+		}
+	return {
+		"environment": "final",
+		"branch_count": 1,
+		"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
+		"color_saturation": 0.82,
+	}
+
+
 func get_stage_index() -> int:
 	var p = get_progress()
 	if finished:
@@ -139,6 +184,7 @@ func sample_at_progress(progress: float) -> Dictionary:
 		"camera_focus": smoothstep(0.08, 0.86, p),
 		"camera_distance": lerpf(1.0, 0.32, smoothstep(0.08, 0.86, p)),
 		"road_complexity": get_road_complexity_at_progress(p),
+		"stage_profile": get_stage_profile_at_progress(p),
 		"stage_index": _stage_index_for_progress(p),
 	}
 

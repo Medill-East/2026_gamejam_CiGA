@@ -11,24 +11,26 @@ Claude owns the verified tree-state line. 无涘 = director.
 
 ## Where we are now (living handoff state)
 
-- **Status:** first complete vertical slice implemented and first feel-repair pass applied. It has
-  weighted steering with lateral momentum, staged road presentation (plain wilderness → fork noise →
-  stadium/final track), speed ramp, continuous North Star brightening, crash/restart, finish state,
-  white-screen ending text, generated engine/rumble/crowd audio, and Web export.
+- **Status:** first complete vertical slice implemented and steering/arc repair pass applied. It now
+  uses car-like steering (front wheel angle → vehicle heading → lateral motion), visible wheels,
+  staged road presentation (wilderness traces → fork noise → stadium/final track → finish gate),
+  speed ramp, continuous camera push-in, continuous North Star brightening, crash/restart, finish
+  state, white-screen ending text, generated engine/rumble/crowd audio, and Web export.
 - **Tree state (2026-07-05):** **GREEN — Codex self-test PASS, pending Claude verification**
   (`round2/tests/run_checks.sh`, windowed `round2/tests/capture_smoke.gd`,
   `round2/tests/run_export_check.sh`, and `git diff --check` pass for this batch).
 - **Verification backbone:** `round2/tests/run_checks.sh` covers model + parse safety;
   `round2/tests/run_export_check.sh` proves Web artifacts; `round2/tests/capture_smoke.gd` writes
-  lightweight evidence PNGs for start / growth forks / final race / ending.
+  lightweight evidence PNGs for start / turning car / growth forks / final race / ending.
 
 ## Open threads
 
 - **Confirmed mechanics:** steer-by-the-star as the anchor is implemented. Shadow = ghost-replay of
   the player's own earlier line remains a cuttable stretch item and is not in this slice.
-- **Needs human feel-check:** whether the new weighted steering feels like a car rather than a
-  sprite sliding sideways, whether the fork noise is readable without becoming unfair, whether engine
-  audio is audible enough in Web, and whether the North Star reads as destination anchor during play.
+- **Needs human feel-check:** whether the heading-based steering now feels like driving a car rather
+  than moving a sprite, whether the camera push-in is perceptible over a full run, whether fork noise
+  is readable without becoming unfair, whether engine audio is audible enough in Web, and whether the
+  North Star reads as destination anchor during play.
 
 ---
 
@@ -61,5 +63,18 @@ dressing, and added generated engine rumble / crowd / warning audio. Evidence no
 `round2/builds/visual_evidence/02_growth_forks.png`,
 `round2/builds/visual_evidence/03_final_race.png`,
 `round2/builds/visual_evidence/04_ending_text.png`.
+
+### 3. Car-control and north-star arc repair — 2026-07-05
+Driven by 无涘's critique that the vehicle still felt like sideways translation and did not show a
+car body, wheels, camera push-in, wilderness roads, stadium, or finish clearly enough. Replaced the
+control root with **front wheel steer angle → vehicle heading → lateral motion**, so turning is no
+longer a direct `x` translation; added tests for steer angle, retained heading, camera distance, and
+stage profiles. Rendering now rotates the car body, draws four wheels and front-wheel turn angle,
+pushes the camera into a hood/cockpit view, makes the road yaw relative to the car heading, adds
+old wilderness path traces, expands fork noise, and draws a visible finish gate/light. Evidence:
+`round2/builds/visual_evidence/02_turning_car.png`,
+`round2/builds/visual_evidence/03_growth_forks.png`,
+`round2/builds/visual_evidence/04_final_race.png`,
+`round2/builds/visual_evidence/05_ending_text.png`.
 
 <!-- Codex: append entry 1, 2, ... below as you deliver batches. Keep entries distilled. -->

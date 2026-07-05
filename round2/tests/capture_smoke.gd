@@ -3,9 +3,10 @@ extends SceneTree
 const OUT_DIR := "/Users/haodong/Documents/GitHub/2026_gamejam_CiGA/round2/builds/visual_evidence"
 const CAPTURES := [
 	{"name": "01_start.png", "progress": 0.0, "ending": false},
-	{"name": "02_growth_forks.png", "progress": 0.36, "ending": false},
-	{"name": "03_final_race.png", "progress": 0.86, "ending": false},
-	{"name": "04_ending_text.png", "progress": 1.0, "ending": true},
+	{"name": "02_turning_car.png", "progress": 0.18, "ending": false, "heading": 0.34, "steer": 0.42},
+	{"name": "03_growth_forks.png", "progress": 0.36, "ending": false},
+	{"name": "04_final_race.png", "progress": 0.86, "ending": false},
+	{"name": "05_ending_text.png", "progress": 1.0, "ending": true},
 ]
 
 var scene: Node
@@ -44,6 +45,10 @@ func _stage_capture() -> void:
 	scene.model.car_x = scene.model.get_road_center_at(scene.model.distance)
 	scene.model.finished = bool(capture.ending)
 	scene.model.ending_time = 2.4 if bool(capture.ending) else 0.0
+	if capture.has("heading"):
+		scene.model.heading_angle = float(capture.heading)
+	if capture.has("steer"):
+		scene.model.steer_angle = float(capture.steer)
 	scene.queue_redraw()
 
 

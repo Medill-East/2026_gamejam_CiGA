@@ -19,9 +19,11 @@ func _init() -> void:
 func _run() -> void:
 	_test_steering_changes_lateral_position()
 	_test_steering_has_weight_and_momentum()
+	_test_turning_uses_steering_angle_and_heading()
 	_test_star_brightens_continuously_with_progress()
 	_test_camera_moves_closer_with_progress()
 	_test_road_complexity_expands_then_resolves()
+	_test_stage_profiles_match_north_star_arc()
 	_test_off_track_crashes_and_freezes_progress()
 	_test_autopilot_can_reach_finish_and_ending()
 
@@ -49,6 +51,21 @@ func _test_steering_has_weight_and_momentum() -> void:
 	for i in range(8):
 		model.tick(1.0 / 60.0, 0.0)
 	_assert_true(model.car_x > before_coast + 0.015, "release should keep a short lateral drift")
+
+
+func _test_turning_uses_steering_angle_and_heading() -> void:
+	var model = DrivingModel.new()
+	model.reset()
+	for i in range(10):
+		model.tick(1.0 / 60.0, 1.0)
+	_assert_true(model.steer_angle > 0.04, "steering input should first turn the front wheels")
+	_assert_true(model.heading_angle > 0.005, "wheel angle should rotate the car heading")
+	_assert_true(model.car_x < 0.12, "early steering should not feel like immediate sideways translation")
+	var heading_after_turn = model.heading_angle
+	for i in range(12):
+		model.tick(1.0 / 60.0, 0.0)
+	_assert_true(model.steer_angle < 0.08, "front wheels should recenter after release")
+	_assert_true(model.heading_angle > heading_after_turn * 0.55, "car heading should retain turning momentum briefly")
 
 
 func _test_star_brightens_continuously_with_progress() -> void:
@@ -79,6 +96,19 @@ func _test_road_complexity_expands_then_resolves() -> void:
 	_assert_true(model.get_road_complexity_at_progress(0.08) < 0.1, "origin road should be plain")
 	_assert_true(model.get_road_complexity_at_progress(0.36) > 0.7, "growth should expose tangled forks")
 	_assert_true(model.get_road_complexity_at_progress(0.68) < 0.35, "stadium road should resolve back into one track")
+
+
+func _test_stage_profiles_match_north_star_arc() -> void:
+	var model = DrivingModel.new()
+	var origin = model.get_stage_profile_at_progress(0.08)
+	var growth = model.get_stage_profile_at_progress(0.36)
+	var stadium = model.get_stage_profile_at_progress(0.66)
+	var final = model.get_stage_profile_at_progress(0.9)
+	_assert_true(origin.environment == "wilderness", "origin should be wilderness")
+	_assert_true(growth.branch_count >= 3, "growth should show multiple road branches")
+	_assert_true(stadium.environment == "stadium", "training race should be a stadium")
+	_assert_true(final.environment == "final", "late race should read as the final sprint")
+	_assert_true(final.camera_distance < origin.camera_distance, "camera should move forward over the run")
 
 
 func _test_off_track_crashes_and_freezes_progress() -> void:

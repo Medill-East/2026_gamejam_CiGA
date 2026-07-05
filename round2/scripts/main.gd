@@ -51,6 +51,7 @@ func _draw() -> void:
 	_draw_world(size, progress, focus)
 	_draw_star(size, progress, focus)
 	_draw_road(size, progress, focus, camera_distance)
+	_draw_finish_gate(size, progress, focus)
 	_draw_car(size, focus)
 	_draw_state_overlay(size)
 
@@ -69,6 +70,8 @@ func _draw_world(size: Vector2, progress: float, focus: float) -> void:
 	var complexity = model.get_road_complexity_at_progress(progress)
 	if complexity > 0.02:
 		_draw_branch_noise(size, horizon, complexity)
+	elif progress < 0.18:
+		_draw_old_wilderness_paths(size, horizon, 1.0 - smoothstep(0.08, 0.18, progress))
 
 	if progress > 0.5:
 		var stadium_alpha = smoothstep(0.5, 0.78, progress)
@@ -113,7 +116,8 @@ func _draw_road(size: Vector2, progress: float, focus: float, camera_distance: f
 		var y = horizon + pow(near, lerpf(1.82, 1.38, focus)) * (size.y - horizon + 150.0)
 		var near_width = size.x * lerpf(0.78, 1.12, 1.0 - camera_distance)
 		var road_width = lerpf(38.0, near_width, pow(near, lerpf(1.2, 0.92, focus)))
-		var center_offset = (model.get_road_center_at(d) - model.car_x) * road_width * (0.55 + near * 0.55)
+		var heading_push = -model.heading_angle * road_width * (0.18 + near * 0.82)
+		var center_offset = (model.get_road_center_at(d) - model.car_x) * road_width * (0.55 + near * 0.55) + heading_push
 		var center = Vector2(size.x * 0.5 + center_offset, y)
 		var left = center + Vector2(-road_width * 0.5, 0)
 		var right = center + Vector2(road_width * 0.5, 0)
@@ -139,30 +143,39 @@ func _draw_car(size: Vector2, focus: float) -> void:
 		var base = Vector2(size.x * 0.5, size.y - lerpf(88.0, 122.0, focus))
 		var car_w = lerpf(96.0, 122.0, focus)
 		var car_h = lerpf(58.0, 70.0, focus)
+		var angle = clampf(model.heading_angle * 1.3, -0.42, 0.42)
 		var body = Color(0.075, 0.072, 0.066, third_person_alpha)
 		var edge = Color(0.82, 0.78, 0.62, third_person_alpha * 0.65)
-		draw_colored_polygon(PackedVector2Array([
-			base + Vector2(-car_w * 0.5, car_h * 0.2),
-			base + Vector2(-car_w * 0.25, -car_h * 0.45),
-			base + Vector2(car_w * 0.25, -car_h * 0.45),
-			base + Vector2(car_w * 0.5, car_h * 0.2),
-			base + Vector2(car_w * 0.32, car_h * 0.48),
-			base + Vector2(-car_w * 0.32, car_h * 0.48),
-		]), body)
-		draw_line(base + Vector2(-car_w * 0.42, car_h * 0.25), base + Vector2(car_w * 0.42, car_h * 0.25), edge, 2.0)
+		_draw_rotated_polygon(base, [
+			Vector2(-car_w * 0.5, car_h * 0.22),
+			Vector2(-car_w * 0.27, -car_h * 0.46),
+			Vector2(car_w * 0.27, -car_h * 0.46),
+			Vector2(car_w * 0.5, car_h * 0.22),
+			Vector2(car_w * 0.34, car_h * 0.5),
+			Vector2(-car_w * 0.34, car_h * 0.5),
+		], angle, body)
+		_draw_rotated_line(base, Vector2(-car_w * 0.42, car_h * 0.25), Vector2(car_w * 0.42, car_h * 0.25), angle, edge, 2.0)
+		var wheel_color = Color(0.01, 0.01, 0.01, third_person_alpha)
+		var front_turn = clampf(model.steer_angle * 1.4, -0.48, 0.48)
+		_draw_wheel(base, Vector2(-car_w * 0.38, -car_h * 0.2), angle + front_turn, wheel_color, car_w * 0.13, car_h * 0.28)
+		_draw_wheel(base, Vector2(car_w * 0.38, -car_h * 0.2), angle + front_turn, wheel_color, car_w * 0.13, car_h * 0.28)
+		_draw_wheel(base, Vector2(-car_w * 0.4, car_h * 0.28), angle, wheel_color, car_w * 0.14, car_h * 0.3)
+		_draw_wheel(base, Vector2(car_w * 0.4, car_h * 0.28), angle, wheel_color, car_w * 0.14, car_h * 0.3)
 
 	var hood_alpha = smoothstep(0.36, 0.76, focus)
 	if hood_alpha > 0.02:
+		var yaw = clampf(model.heading_angle * 95.0, -70.0, 70.0)
 		var hood_h = lerpf(96.0, 170.0, hood_alpha)
 		var hood_w = lerpf(size.x * 0.56, size.x * 0.94, hood_alpha)
 		var y = size.y - hood_h * 0.62
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(size.x * 0.5 - hood_w * 0.5, size.y),
-			Vector2(size.x * 0.5 - hood_w * 0.2, y),
-			Vector2(size.x * 0.5 + hood_w * 0.2, y),
-			Vector2(size.x * 0.5 + hood_w * 0.5, size.y),
+			Vector2(size.x * 0.5 - hood_w * 0.5 + yaw, size.y),
+			Vector2(size.x * 0.5 - hood_w * 0.2 + yaw * 0.28, y),
+			Vector2(size.x * 0.5 + hood_w * 0.2 + yaw * 0.28, y),
+			Vector2(size.x * 0.5 + hood_w * 0.5 + yaw, size.y),
 		]), Color(0.035, 0.034, 0.032, hood_alpha * 0.92))
-		draw_line(Vector2(size.x * 0.5, y + 12.0), Vector2(size.x * 0.5, size.y), Color(0.8, 0.76, 0.58, hood_alpha * 0.32), 2.0)
+		draw_line(Vector2(size.x * 0.5 + yaw * 0.28, y + 12.0), Vector2(size.x * 0.5 + yaw, size.y), Color(0.8, 0.76, 0.58, hood_alpha * 0.32), 2.0)
+		draw_arc(Vector2(size.x * 0.5 + yaw * 0.25, size.y - 42.0), 48.0, PI, TAU, 18, Color(0.78, 0.74, 0.58, hood_alpha * 0.55), 4.0)
 
 
 func _draw_state_overlay(size: Vector2) -> void:
@@ -198,7 +211,7 @@ func _horizon_y(size: Vector2, focus: float) -> float:
 
 func _draw_branch_noise(size: Vector2, horizon: float, complexity: float) -> void:
 	for side in [-1.0, 1.0]:
-		for i in range(3):
+		for i in range(4):
 			var start_x = size.x * 0.5 + side * (40.0 + float(i) * 24.0)
 			var end_x = size.x * 0.5 + side * (size.x * (0.28 + float(i) * 0.12))
 			var y0 = horizon + 28.0 + float(i) * 20.0
@@ -207,6 +220,50 @@ func _draw_branch_noise(size: Vector2, horizon: float, complexity: float) -> voi
 			var branch_alpha = complexity * (0.2 - float(i) * 0.032)
 			draw_line(Vector2(start_x, y0), Vector2(end_x, y1), Color(0.12, 0.12, 0.115, branch_alpha), width)
 			draw_line(Vector2(start_x, y0), Vector2(end_x, y1), Color(0.72, 0.68, 0.52, complexity * 0.16), 2.0)
+
+
+func _draw_old_wilderness_paths(size: Vector2, horizon: float, alpha: float) -> void:
+	for side in [-1.0, 1.0]:
+		for i in range(2):
+			var x0 = size.x * 0.5 + side * (80.0 + float(i) * 76.0)
+			var x1 = size.x * 0.5 + side * (size.x * (0.24 + float(i) * 0.16))
+			draw_line(Vector2(x0, horizon + 18.0), Vector2(x1, size.y), Color(0.64, 0.61, 0.47, alpha * 0.11), 3.0)
+
+
+func _draw_finish_gate(size: Vector2, progress: float, focus: float) -> void:
+	if progress < 0.82 or model.is_finished():
+		return
+	var a = smoothstep(0.82, 0.98, progress)
+	var horizon = _horizon_y(size, focus)
+	var y = lerpf(horizon + 86.0, size.y * 0.78, a)
+	var w = lerpf(size.x * 0.12, size.x * 0.95, a)
+	var c = Color(1.0, 0.96, 0.74, a)
+	for i in range(16):
+		var x = size.x * 0.5 - w * 0.5 + w * float(i) / 15.0
+		var h = 12.0 + float(i % 2) * 12.0
+		draw_rect(Rect2(Vector2(x, y - h * 0.5), Vector2(w / 18.0, h)), c)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.96, 0.74, smoothstep(0.94, 1.0, progress) * 0.18))
+
+
+func _draw_rotated_polygon(center: Vector2, local_points: Array[Vector2], angle: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for point in local_points:
+		points.append(center + point.rotated(angle))
+	draw_colored_polygon(points, color)
+
+
+func _draw_rotated_line(center: Vector2, a: Vector2, b: Vector2, angle: float, color: Color, width: float) -> void:
+	draw_line(center + a.rotated(angle), center + b.rotated(angle), color, width)
+
+
+func _draw_wheel(center: Vector2, local_pos: Vector2, angle: float, color: Color, wheel_w: float, wheel_h: float) -> void:
+	var pos = center + local_pos.rotated(clampf(model.heading_angle * 1.3, -0.42, 0.42))
+	_draw_rotated_polygon(pos, [
+		Vector2(-wheel_w * 0.5, -wheel_h * 0.5),
+		Vector2(wheel_w * 0.5, -wheel_h * 0.5),
+		Vector2(wheel_w * 0.5, wheel_h * 0.5),
+		Vector2(-wheel_w * 0.5, wheel_h * 0.5),
+	], angle, color)
 
 
 func _setup_audio() -> void:
