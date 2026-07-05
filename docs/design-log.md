@@ -22,6 +22,11 @@ Keep entries distilled (what changed · who drove it · why · outcome), not tra
 
 ---
 
+> **PIVOT (2026-07-05):** The final submission is now **round2** — a standalone pseudo-3D pixel
+> **racing** game. Theme is the *word* "anchor" (origin + destination: *don't forget where you came
+> from or where you're going*), NOT the anchoring-effect bias. round1 (the radial-parry game this log
+> covers) is **archived, still green/playable, as a fallback — not deleted.** See entry 12.
+
 ## Where we are now (living handoff state)
 
 - **Concept: LOCKED** — a radial parry game about the anchoring effect. See the frozen spec.
@@ -135,6 +140,23 @@ left for human feel-check.
 - **Ending:** numeric tables were replaced by a life-signal / heartbeat line: parry and warm events
   rise above baseline; hits, whiffs, rejections, and game over fall below it. Evidence screenshot:
   `builds/visual_evidence/04_life_signal_ending.png`.
+
+### 12. Pivot — round2 racing becomes the submission — 2026-07-05
+无涘 pivoted (dream-inspired) to a new standalone pseudo-3D pixel **racing** game as the final jam
+submission; **round1 is archived (still green/playable) as a fallback, not deleted.** Reframe: the jam
+theme is the *word* "anchor", not the cognitive bias — round2's anchor is your **origin and
+destination**: "don't forget where you came from, don't forget where you're going."
+Vision: start in the wilderness, unknown origin, a broken car, slow, third-person; through effort the
+speed and car improve; hold your line through forks; drive into a stadium (a *training* race), then
+the real race. A **North Star** is present but invisibly faint from the very start and brightens
+throughout, until at the final sprint it and a **shadow — which is you** — are clearly seen; crossing
+the line, you rush toward the light. Ending: cheers → an accelerating heartbeat → a flatline monitor
+tone → ~5s white-on-black: "不要忘记你从哪里来，不要忘记你要到哪里去。"
+Confirmed mechanics: steer-by-the-star is the *mechanical* anchor; the shadow can be a ghost-replay
+of the player's own earlier driving so "the shadow is you / your 来时路" is felt, not just stated.
+Under the 4-hour submission constraint, **North Star + speed feel + ending text** are mandatory;
+shadow/ghost is explicitly cuttable. **Priority before anything else: prove a full playable vertical
+slice and web export early.**
 
 ### 12. Claude gate review — 2026-07-05
 Claude ran the four gates directly, not from Codex's report: `tests/run_checks.sh`,
